@@ -1,0 +1,60 @@
+# Tests in the game
+
+The mod was tested in the running game, version 1.005, through our harness, which plays with real button presses. A test
+passed only when the screen showed the result. The mod's log and the game's own numbers (MP, damage, position) were
+compared with it. The Steam copy ran only this mod, the harness's reader, our UE4SS fix, reLink and Simulator Upgrade, whose Custom Training
+gives a fight against a chosen opponent. The Epic copy also ran our other mods.
+
+## Results (2026-12-20 and 21)
+
+| What | Steam | Epic |
+| --- | --- | --- |
+| Ultimate on arrival, then 60 seconds of fighting, then the summon leaves with no second ultimate | Titan, Odin, Leviathan, Gilgamesh, Alexander, Ifrit, Kujata, Shiva, Ramuh | Kujata, Leviathan |
+| The same for a summon with its ultimate on the field: Posh Chocobo, 30 seconds of fighting | Pass | not tried |
+| The summon is visible and on the ground after its ultimate (the cut-scene leaves some of them up to 33 m in the air) | Pass | Pass |
+| Summon materia in weapon and armour slots, from both materia screens, with the pad and the keyboard; the summon tab; summons in the All list | Pass | Pass (one screen, pad) |
+| A materia moves out of its old slot, also from another party member, and the old slot is drawn empty | Pass | Pass |
+| Each summon arrives at its own materia's level | Pass | Pass |
+| MP cost: shown, taken once, and kept | Pass | Pass |
+| Too little MP: the summon is grey, its cost red, and it can't be chosen | Pass | not tried |
+| Dismiss Summon | Pass | Pass |
+| Summon Freely, and swapping the summon that is out | Pass | Pass |
+| Summon Freely: choosing the summon that is already out. It leaves, comes back about 16 seconds after the choice, does its ultimate again and stays its full time; ATB and MP are paid again | not tried | Leviathan |
+| The release zip with its default settings: no Summon command before the first stagger, then one summon a fight | Pass (the same settings, before the release build) | Pass |
+| `SeveralSummons`, `NoStagger` and `SummonGauge=Faster` without Summon Freely | Pass | not tried |
+| `AttackPace`: Ifrit, the same opponent, 60 seconds | Normal 15 hits, 3,918 damage; Fastest 21 hits, 5,497 | not tried |
+| `BreakDamageLimit` | A hit of 18,618 on the screen; with it off, 13,381 was cut to 9,999 | not tried |
+| `Enabled`, `MPCost`, `DismissCommand` and `SummonsInAnySlot` off | As in the unmodded game | not tried |
+| A battle in the open world (Junon, two Whymzeletts) | Pass | not tried |
+| The game's save and load with summon materia in weapon slots | Pass | not tried |
+| The mod removed with summon materia still in weapon slots | The save loads, and the materia come out normally | not tried |
+| Settings page with reLink 2.0.3 | Pass | reLink not installed |
+
+**Cost.** 0.03 to 0.1 ms of game time a second in the field and in menus, 0.2 to 0.8 ms a second in a fight. The longest single
+frame was 8.6 ms, once, as an ultimate ended.
+
+**Materia Loadouts 1.0.3** runs beside the mod. It saves a loadout with a summon materia in a weapon or armour slot, but
+won't apply it: "Ifrit Materia can't go in that slot. Nothing was changed."
+
+## Known limit
+
+After its ultimate, Posh Chocobo fights but takes no orders: Summon Abilities stay grey, so it can't be dismissed or swapped until it leaves (30 seconds). Clearing the marks its ultimate leaves, and ending
+its last action the way the game does, did not change that. Other summons with an ultimate on the field may do the same.
+
+## Not tested
+
+- The other summons with an ultimate on the field: Carbuncle, Cactuar, Magic Pot and Moogle Trio.
+- A summoner who is knocked out while the summon is out.
+- Every summon, every party member and every story battle.
+- Other mods that change summons.
+
+## Faults the tests found, all fixed
+
+- The HUD's summon bar stayed away after the ultimate.
+- The summon fought on, but could not be seen. The cut-scene had left it hidden.
+- Titan hung 8 m in the air for his whole stay.
+- In the simulator a second summon never came, and swapping was refused.
+- A slot the mod emptied kept its red icon until the screen was opened again.
+- Posh Chocobo left right after its ultimate. The owner's own test showed it: this summon removes itself, and the mod only
+  watched for summons the game sends away.
+- The MP came back 13 seconds after the call. The first test had read the MP straight after the call and passed it.

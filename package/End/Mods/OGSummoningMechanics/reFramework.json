@@ -1,0 +1,24 @@
+{
+  "schema": 2,
+  "id": "caitgpt.ogSummoningMechanics",
+  "name": "OG Summoning Mechanics",
+  "description": "Summons work more as they did in the 1997 game. Changes take effect within two seconds.",
+  "version": "1.0.0",
+  "author": "CaitGPT",
+  "icon": "summons",
+  "config": { "file": "OGSummoningMechanics.ini", "section": "Summons" },
+  "settings": [
+    { "id": "ultimateOnArrival", "key": "Enabled", "label": "Ultimate on Arrival", "help": "A summon does its ultimate as soon as it arrives, not at the end of its time.", "default": true, "apply": "live" },
+    { "id": "afterUltimate", "key": "AfterUltimate", "label": "After the Ultimate", "help": "Stay: the summon fights for its full time, then leaves. Leave: it leaves after its ultimate.", "choices": ["Stay", "Leave"], "default": "Stay", "apply": "live", "visibleWhen": { "ultimateOnArrival": true } },
+    { "id": "summonsInAnySlot", "key": "SummonsInAnySlot", "label": "Summon Materia in Any Slot", "help": "Summon materia also go in weapon and armour slots, as many as are free. The summon slot is an extra one.", "default": true, "apply": "live" },
+    { "id": "mpCost", "key": "MPCost", "label": "Summons Cost MP", "help": "Calling a summon costs 10 to 40 MP. Without enough MP it can't be called.", "default": true, "apply": "live" },
+    { "id": "dismissCommand", "key": "DismissCommand", "label": "Dismiss Summon Command", "help": "Adds Dismiss Summon to the Summon Abilities. The summon leaves at once, with no ultimate.", "default": true, "apply": "live" },
+    { "id": "summonFreely", "key": "SummonFreely", "label": "Summon Freely", "help": "Summon at any time, with no gauge to fill. A summon that is out can be swapped in the Summon Abilities.", "default": false, "apply": "live" },
+    { "id": "severalSummons", "key": "SeveralSummons", "label": "Several Summons per Battle", "help": "When a summon is gone the summon gauge starts again, so another can be called.", "default": false, "apply": "live", "visibleWhen": { "summonFreely": false } },
+    { "id": "noStagger", "key": "NoStagger", "label": "No Stagger Needed", "help": "The summon gauge starts to fill when the battle starts, not at its first stagger.", "default": false, "apply": "live", "visibleWhen": { "summonFreely": false } },
+    { "id": "summonGauge", "key": "SummonGauge", "label": "Summon Gauge", "help": "How fast the summon gauge fills. At once: it is full as soon as it starts.", "choices": ["Normal", "Faster", "At once"], "default": "Normal", "apply": "live", "visibleWhen": { "summonFreely": false } },
+    { "id": "gaugeSpeed", "key": "FasterMultiplier", "label": "Summon Gauge Speed", "help": "With Faster: how many times the game's own pace.", "min": 2, "max": 10, "default": 3, "apply": "live", "visibleWhen": { "summonGauge": "Faster" } },
+    { "id": "attackPace", "key": "AttackPace", "label": "Summon Attack Pace", "help": "How long a summon waits between its attacks. Fast: half as long. Fastest: a tenth.", "choices": ["Normal", "Fast", "Fastest"], "default": "Normal", "apply": "live" },
+    { "id": "breakDamageLimit", "key": "BreakDamageLimit", "label": "Damage Past 9,999", "help": "A summon's hits can do more than 9,999 damage, up to 99,999.", "default": false, "apply": "live" }
+  ]
+}

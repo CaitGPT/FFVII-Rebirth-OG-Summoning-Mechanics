@@ -1,0 +1,9 @@
+{
+  "cmake": "C:\\path\\to\\cmake.exe (one that can drive Visual Studio 2022's C++ build tools)",
+  "python": "C:\\path\\to\\python.exe",
+  "ue4ssWork": "C:\\path\\to\\a folder with official-ue4ss-v3.0.1\\ and BenchSlot2OfficialNoOp\\UE4SS.lib",
+  "telemetryExporter": "C:\\path\\to\\a folder with Prepare-InstalledUe4ssInterface.py",
+  "GameRoot": "C:\\path\\to\\FINAL FANTASY VII REBIRTH (the game whose UE4SS.dll the build is checked against)",
+  "steamExe": "optional: ...\\End\\Binaries\\Win64\\ff7rebirth_.exe of the Steam build, for tests\\sites_test",
+  "epicExe": "optional: ...\\End\\Binaries\\Win64\\ff7rebirth_.exe of the Epic build, for tests\\sites_test"
+}
