@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- In the Combat Simulator, summons can be called again in the next rounds of a course, such as a Legendary Bout, with
+  Summon Freely or Several Summons per Battle on. Reported by Kiratsevendaboss.
+- Swapping summons is quicker: the summon that is out leaves at once, and the next is called about 1 second after it is
+  chosen, not 3 to 7. Reported by Kiratsevendaboss.
+
 ## 1.1.0
 
 - Summons move again after their ultimate. The large ones attacked, but stayed on one spot. Reported by alv0000.

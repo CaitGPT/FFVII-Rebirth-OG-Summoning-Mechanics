@@ -49,7 +49,7 @@
 
 namespace OGSM
 {
-    constexpr const char* Version = "1.1.0";
+    constexpr const char* Version = "1.1.1";
 
     // ---- Log: lines are queued by the game thread and written by a background thread. ----
     std::mutex log_mutex;
@@ -217,6 +217,8 @@ namespace OGSM
     bool pace_found = false;
     using SetFloatFn = void(__fastcall*)(void*, const void*, float);
 
+    void(__fastcall* orig_remove_now)(void*) = nullptr;   // the game's own RemoveNow; null until it is hooked
+
     struct Game
     {
         template <class T> static T& At(void* c, uint32_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(c) + off); }
@@ -353,6 +355,13 @@ namespace OGSM
             }
         }
         void RequestReturn(void* c) { reinterpret_cast<VoidFn>(sites.requestReturn)(c); }
+        // The state alone is not enough: the game also has to hear that the summon is gone.
+        bool RemoveNow(void* c)
+        {
+            if (!orig_remove_now) return false;
+            orig_remove_now(c);
+            return true;
+        }
         void Show(void* c) { Call(c, STR("/Script/EndGame.EndBattleAISummonBaseController:SetAppear"), true, set_appear); }
         // Where the summon's feet are, and putting them somewhere: the two functions of the game's AI controllers for
         // it. Their parameters: a vector of three floats; for the second also a bool (move as a teleport).
@@ -507,7 +516,6 @@ namespace OGSM
 
     // ---- The summon gauge. ----
     using VoidFn1 = void(__fastcall*)(void*);
-    VoidFn1 orig_remove_now = nullptr;
     void __fastcall RemoveNowHook(void* c);
     Sites::GaugeFound gauge;
     using FillFn = void(__fastcall*)(void*, float);
@@ -587,6 +595,11 @@ namespace OGSM
         }
         bool GaugeWaits() { return Machine(fight.gaugeMachine, fight.waits); }
         void StartGauge() { reinterpret_cast<PartFn>(fight.start)(reinterpret_cast<void*>(manager), 5); }
+        // In a Combat Simulator battle the gauge does not start again while this mark is set: the course has used its summon.
+        void ClearUsed()
+        {
+            if (const uintptr_t battle = At<uintptr_t>(fight.simulator, 0)) At<uint8_t>(battle, fight.used) = 0;
+        }
         // What the game itself does when one of its battle effects lets a summon be called again (sites: SummonAgain).
         Again StartAgain()
         {
@@ -594,8 +607,7 @@ namespace OGSM
             if (!points) return Again::NotNow;
             At<int32_t>(points, fight.calls) = 0;
             if (At<uint8_t>(inner, fight.spent)) reinterpret_cast<SpentFn>(fight.clearSpent)(reinterpret_cast<void*>(inner), false);
-            // In a Combat Simulator battle the gauge does not start again while this mark is set.
-            if (const uintptr_t battle = At<uintptr_t>(fight.simulator, 0)) At<uint8_t>(battle, fight.used) = 0;
+            ClearUsed();
             reinterpret_cast<VoidIdFn>(fight.hideNote)(At<int32_t>(points, fight.note), false);
             // The bar's machine is idle at the start of a fight; after a summon it stays at "ended". Idle again, as the
             // game wants it for this, before the next one is called.
@@ -1184,7 +1196,7 @@ namespace OGSM
         } else {
             LogF("swap: party member %u chose %s", member, SummonMps[summon].name);
             swap_watch.Ask(member, name);
-            director.Dismiss("swapped");
+            director.Dismiss("swapped", true);
         }
         LeaveCriticalSection(&lock);
         return 0;
@@ -1631,7 +1643,7 @@ namespace OGSM
         Mod()
         {
             ModName = STR("OGSummoningMechanics");
-            ModVersion = STR("1.1.0");
+            ModVersion = STR("1.1.1");
             ModAuthors = STR("CaitGPT");
             ModDescription = STR("Summons work more as in the 1997 game: ultimate on arrival, MP cost, and more");
             InitializeCriticalSection(&lock);

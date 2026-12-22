@@ -145,6 +145,9 @@ namespace
         bool SummonerDown() { return W.summonerDown && !W.partyDown; }
         bool SetBehavior(void* c, uint8_t b) { return GameSetBehavior(C(c), b); }
         void RequestReturn(void* c) { GameRequestReturn(C(c)); }
+        bool canRemove = true;
+        int removed = 0;   // the game's RemoveNow: states 5 and 6 in one call
+        bool RemoveNow(void* c) { if (!canRemove) return false; ++removed; C(c).prev = State::Remove; C(c).state = State::Gone; return true; }
         float RowWait(void* c) { return C(c).rowWait; }
         float Wait(void* c) { return C(c).wait; }
         void SetWait(void* c, float s) { C(c).wait = s; ++C(c).waitSets; }
@@ -890,11 +893,11 @@ namespace
     // ---- The options. ----
 
     // Runs a summon and dismisses it `at` seconds into its arrival (its whole life, cut-scene included).
-    void DismissAt(Sim& s, Ctrl& c, float at)
+    void DismissAt(Sim& s, Ctrl& c, float at, bool quick = false)
     {
         bool asked = false;
         s.Run(c, 400.f, [&](Ctrl& k) {
-            if (!asked && k.clock >= at) { asked = true; s.d.Dismiss(); }
+            if (!asked && k.clock >= at) { asked = true; s.d.Dismiss(quick ? "swapped" : "dismissed", quick); }
         });
     }
 
@@ -909,6 +912,23 @@ namespace
             Check(c.ultimates == 1 && c.departed && !c.removedByUltimate, n, "after its ultimate: leaves, with no second one");
             Check(Near(c.foughtAfterUltimate, 20.f, 0.5f), n, "at once", F("(fought %.2f s)", c.foughtAfterUltimate).c_str());
             Check(LogCount("dismissed") >= 1, n, "logged");
+        }
+        {
+            Reset();
+            Sim s;
+            Ctrl c;
+            DismissAt(s, c, CutSceneSeconds + 20.f, true);
+            Check(c.ultimates == 1 && !c.departed && c.state == State::Gone, n, "swapped: removed at once, without a departure or a second ultimate");
+            Check(s.g.removed == 1, n, "swapped: with the game's own removal, which tells the rest of the game");
+            Check(Near(c.foughtAfterUltimate, 20.f, 0.5f), n, "swapped: at once", F("(fought %.2f s)", c.foughtAfterUltimate).c_str());
+        }
+        {
+            Reset();
+            Sim s;
+            s.g.canRemove = false;
+            Ctrl c;
+            DismissAt(s, c, CutSceneSeconds + 20.f, true);
+            Check(c.departed && c.ultimates == 1, n, "swapped, the game's removal not found: leaves by the departure");
         }
         {
             Reset();
@@ -1114,11 +1134,13 @@ namespace
         float ReadyTime() { return ready; }
         void SetReadyTime(float t) { ready = t; }
         uint32_t SummonMode() { return mode; }
+        bool used = false;           // the simulator's mark
+        void ClearUsed() { used = false; }
+        bool InFight() { ++fightReads; return inFight; }
         uint32_t LastSummonMode() { return last; }
         int32_t Calls() { return calls; }
-        bool InFight() { ++fightReads; return inFight; }
         bool GaugeWaits() { return waits; }
-        void StartGauge() { ++starts; if (startWorks) waits = false; }
+        void StartGauge() { ++starts; if (startWorks && !used) waits = false; }
         // As in the game: Leaving lasts until someone says that the summon is gone.
         void FinishLeaving() { ++finishes; if (finishWorks && mode == SummonMode::Leaving) Set(SummonMode::Done); }
         Again StartAgain()
@@ -1238,6 +1260,24 @@ namespace
             r.g.inFight = true;
             r.For(30);
             Check(r.g.agains == 0, n, "the game's other summon mode is left alone");
+        }
+        // The simulator's next round: the course's one summon is used, so its gauge never starts. Seen in the game.
+        for (const bool several : {false, true}) {
+            Reset();
+            Run r;
+            r.s.several = several;
+            r.s.noStagger = true;
+            r.g.used = true;
+            r.g.Set(SummonMode::Done);
+            r.g.inFight = false;
+            r.For(3);
+            r.g.Set(3);
+            r.For(0.1f);
+            r.g.Set(SummonMode::Gauge);
+            r.g.inFight = true;
+            r.For(3);
+            Check(r.g.waits == !several && r.g.used == !several, n, several ? "a new round's gauge starts" : "one summon a course without SeveralSummons");
+            Check(r.g.agains == 0, n, "by the game's own start");
         }
         {
             Reset();

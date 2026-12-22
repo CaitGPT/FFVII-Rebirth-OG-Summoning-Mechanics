@@ -129,7 +129,8 @@ namespace OGSM
     // Runs after the game's own summon manager tick, once a frame. G reads the game (dllmain.cpp; a stand-in in the
     // tests): SummonMode(), LastSummonMode(), Calls() (summons called or passed up since the gauge started), InFight()
     // (in a battle with enemies left), GaugeWaits() (it waits for a stagger), StartGauge() (the game's "a stagger
-    // happened", with all its other checks), StartAgain(), and ReadyTime() and SetReadyTime() (how long a summon can
+    // happened", with all its other checks), StartAgain(), ClearUsed() (the
+    // simulator's "this course has used its summon" mark), and ReadyTime() and SetReadyTime() (how long a summon can
     // still be called; 0 when that was not found).
     //
     // The game tells the manager "it leaves" and "it is gone" in one go. By the time its mode is Leaving it has missed
@@ -175,6 +176,12 @@ namespace OGSM
                 g.FinishLeaving();
                 return;
             }
+            // A course of the Combat Simulator has one summon in all its rounds: once it is used, the next rounds' gauges never
+            // start. With several summons they may.
+            if (s.several && mode == SummonMode::Gauge && (course -= dt > 0 && dt < 1.f ? dt : 0) <= 0) {
+                course = Every;
+                g.ClearUsed();
+            }
             const bool start = s.noStagger && mode == SummonMode::Gauge;
             // "None" is also the mode of a fight without summons; after "ready" it means that nobody called one in time.
             const bool passed = mode == SummonMode::None && g.Calls() > 0 &&
@@ -210,7 +217,7 @@ namespace OGSM
     private:
         G& g;
         uint32_t lastMode = 0, before = 0;
-        float waited = 0, next = 0, held = 0;
+        float waited = 0, next = 0, held = 0, course = 0;
         int asks = 0;
         bool noted = false;
     };

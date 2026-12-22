@@ -5,14 +5,16 @@ passed only when the screen showed the result. The mod's log and the game's own 
 compared with it. The Steam copy ran only this mod, the harness's reader, our UE4SS fix, reLink and Simulator Upgrade, whose Custom Training
 gives a fight against a chosen opponent. The Epic copy also ran our other mods.
 
-## Results (2026-12-20 and 21)
+## Results (2026-12-20 to 22)
 
 | What | Steam | Epic |
 | --- | --- | --- |
 | Ultimate on arrival, then 60 seconds of fighting, then the summon leaves with no second ultimate | Titan, Odin, Leviathan, Gilgamesh, Alexander, Ifrit, Kujata, Shiva, Ramuh | Kujata, Leviathan |
 | The same for the summons with their ultimate on the field, 30 seconds of fighting | Posh Chocobo, Magic Pot, Moogle Trio (1.0.1) | not tried |
-| Walking after the ultimate (1.1.0), measured against the unmodded game; Odin and Ifrit also against a fast enemy with 84,000 HP. Alexander never walks, unmodded either | Odin, Gilgamesh, Ifrit, Leviathan, Alexander | not tried |
+| Walking after the ultimate (1.1.0), measured against the unmodded game; Odin and Ifrit also against a fast enemy with 84,000 HP. Alexander never walks, unmodded either | Odin, Gilgamesh, Ifrit, Leviathan, Alexander; Bahamut Arisen, Titan, Kujata, Phoenix, Shiva (1.1.1) | Odin, Ifrit (1.1.1) |
 | `MPCost=1997 costs` (1.1.0) with Original-style MP Values and Spell Costs: shown, paid once and kept, grey when too dear, switched during a fight | Pass | not tried |
+| The next round of a simulator course (Legendary Bout, `COL30_EXTRA_07`) after a summon in the round before (1.1.1): the gauge is full and the summon comes. In 1.1.0 the gauge never started | Pass | Pass |
+| Swapping (1.1.1): the summon that is out leaves at once, the next is called 1.1 to 1.6 seconds after it is chosen | Odin, Gilgamesh, Leviathan, Ifrit | Odin, Gilgamesh, Leviathan, Posh Chocobo, Chocobo & Moogle |
 | Leviathan carries out both its abilities when ordered (two ATB bars) | Pass | not tried |
 | They take orders after the ultimate, and can be dismissed | Pass (1.0.1); swapped with Posh Chocobo only | not tried |
 | The summon is visible and on the ground after its ultimate (the cut-scene leaves some of them up to 33 m in the air) | Pass | Pass |
@@ -42,8 +44,9 @@ won't apply it: "Ifrit Materia can't go in that slot. Nothing was changed."
 
 ## Not tested
 
-- 1.1.0 on Epic. The game's code was found there by the offline tests only.
-- The walking fix (1.1.0) with Bahamut Arisen, Titan, Kujata, Phoenix, Shiva, Ramuh, and Chocobo & Moogle.
+- 1997 MP costs on Epic.
+- The walking fix (1.1.0), measured, with Ramuh and Chocobo & Moogle.
+- Other simulator courses with several rounds.
 - Magic Pot and Moogle Trio from their own materia. A test build made Cloud's Posh Chocobo materia call them.
 - Carbuncle, Cactuar and the original Chocobo Chick. The game has them switched off: Carbuncle never came when we called it.
 - A summoner who is knocked out while the summon is out.
@@ -52,6 +55,8 @@ won't apply it: "Ifrit Materia can't go in that slot. Nothing was changed."
 
 ## Faults found, all fixed
 
+- No summons after the first round of a simulator course (fixed in 1.1.1; reported by a player). We had tested single fights.
+- A swap took 3 to 7 seconds, and the ATB could be spent meanwhile (fixed in 1.1.1; reported by a player).
 - The large summons did not walk after their ultimate (fixed in 1.1.0; reported by a player). Our tests used an enemy that
   stands still, and the summons reached it from where they stood.
 - The HUD's summon bar stayed away after the ultimate.

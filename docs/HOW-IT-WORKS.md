@@ -155,7 +155,8 @@ tick, once a frame, and looks twice a second when a setting needs it.
   game does when one of its own battle effects allows another summon: the calls made back to 0, the "spent" mark cleared,
   the note about it hidden, the HUD bar's machine idle, and mode 10, whose entry starts the gauge again. In a Combat
   Simulator battle the game also marks the course as having used its summon, and the gauge does not start while that is
-  set; the mod clears it. The new gauge waits for a stagger unless `NoStagger` is on. Mode 12, used by some story
+  set; the mod clears it. A course's next round starts its own gauge with the mark still set, so the mod also clears it
+  while a gauge waits (1.1.1). The new gauge waits for a stagger unless `NoStagger` is on. Mode 12, used by some story
   fights, is left alone.
 
 ### MP cost
@@ -217,7 +218,8 @@ there, `SU2015` in the table), so the mod matches by the row's code or by the su
 and ATB cost; the hooks that show the MP cost in the Summon list do the same here. It is grey without the ATB or MP, and where the game would
 not allow that summon (the place is too small for it, or the battle excludes it).
 
-The two summons never overlap. Choosing the command dismisses the first one. Once it is gone and the gauge is full again,
+The two summons never overlap. Choosing the command removes the first one with the game's own RemoveNow, which also tells the rest of
+the game that it is gone; its departure would take 2 to 6 seconds, with the ATB not yet paid (before 1.1.1 it did). Once it is gone and the gauge is full again,
 the mod asks the game's own "can this party member summon?" and "can they pay?" (the second also wants the party member
 free to act, so it is asked now, not when the command is chosen), then puts the command in that party
 member's queue with the function the menu uses. From there it is an ordinary call: the party member does the calling

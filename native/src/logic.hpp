@@ -231,9 +231,11 @@ namespace OGSM
 
         // The Dismiss Summon command, or another summon called in its place: the summon that is out leaves the next
         // time it fights (at once, unless its ultimate is playing), the way it does when its time runs out: with no
-        // ultimate.
-        void Dismiss(const char* why = "dismissed")
+        // ultimate. `quick`: with no departure either, the way the game removes one after its cut-scene. The departure
+        // takes 2 to 6 seconds, and a party member's ATB for the next summon could be spent in the meantime.
+        void Dismiss(const char* why = "dismissed", bool quick = false)
         {
+            dismissQuick = quick;
             dismissUntil = g.Now() + DismissMs;
             dismissWhy = why;
             g.Log("%s: the summon leaves", why);
@@ -266,7 +268,7 @@ namespace OGSM
             }
             if (DismissAsked() && !g.Frozen(c)) {
                 if (const uint64_t grace = g.Now() + DismissGraceMs; dismissUntil > grace) dismissUntil = grace;
-                Leave(c, r, dismissWhy);
+                Leave(c, r, dismissWhy, dismissQuick);
                 return false;
             }
             switch (r->phase) {
@@ -353,6 +355,7 @@ namespace OGSM
         bool ultimateDone = false;
         uint64_t dismissUntil = 0;
         const char* dismissWhy = "dismissed";
+        bool dismissQuick = false;
 
         // The AttackPace setting: the summon's attack wait, checked every frame it fights so a change of the setting
         // reaches a summon that is out. Left alone while the setting is Normal and was so all along.
@@ -588,11 +591,11 @@ namespace OGSM
             g.Log("%p %s: back in the air after %.2f s; set down again", c, SummonName(r->type), r->settled);
         }
 
-        void Leave(void* c, Record* r, const char* why)
+        void Leave(void* c, Record* r, const char* why, bool quick = false)
         {
             r->phase = Phase::Leaving;
             g.Log("%p %s: %s; it leaves (no second ultimate)", c, SummonName(r->type), why);
-            g.RequestReturn(c);
+            if (!quick || !g.RemoveNow(c)) g.RequestReturn(c);
         }
 
         void Restore(void* c, Record* r)
