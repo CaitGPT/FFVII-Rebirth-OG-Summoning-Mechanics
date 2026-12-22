@@ -150,6 +150,8 @@ namespace
         void SetWait(void* c, float s) { C(c).wait = s; ++C(c).waitSets; }
         int shows = 0, puts = 0;
         void Show(void* c) { ++shows; C(c).shownAt = C(c).z; }
+        int orders = 0;
+        void TakeOrders(void*) { ++orders; }
         Place Feet(void* c)
         {
             Place p;
@@ -310,7 +312,7 @@ namespace
                 else { ++refused; x.prev = x.state; x.state = State::Gone; }
             });
             if (fighting) {
-                Check(kept == 1 && refused == 0 && k.ultimates == 1, n, "removes itself: kept, one ultimate");
+                Check(kept == 1 && refused == 0 && k.ultimates == 1 && p.g.orders == 1, n, "removes itself: kept, one ultimate, takes orders again");
                 Check(Near(k.foughtAfterUltimate, 30.f, 0.2f) && k.departed, n, "removes itself: fights its full time, then departs");
                 Check(!p.d.KeepFromRemoval(&k, true), n, "gone: not kept");
             } else Check(kept == 0 && refused == 1 && k.foughtAfterUltimate < 0.1f, n, "the fight is over: removed");
@@ -321,9 +323,10 @@ namespace
             Ctrl k;
             int kept = 0;
             p.Run(k, 400.f, [&](Ctrl& x) { kept += x.state != State::Gone && p.d.KeepFromRemoval(&x, true); });
-            Check(kept == 0, n, "a cut-scene summon is never kept from removal");
+            Check(kept == 0 && p.g.orders == 0, n, "a cut-scene summon is never kept from removal; the game lets it take orders");
         }
         Check(s.g.barAsks == 1, n, "the HUD summon bar shown again once");
+        Check(s.g.orders == 1, n, "takes orders again after the ultimate");
     }
 
     void OneShot()

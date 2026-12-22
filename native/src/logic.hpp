@@ -597,6 +597,8 @@ namespace OGSM
             const bool changed = g.SetBehavior(c, settings.restoreBehavior);
             SetDown(c, r);   // before it is shown
             if (settings.restoreShow) g.Show(c);
+            // The game lets the party give orders again after a cut-scene ultimate, but not after one on the field.
+            if (r->ultimateFrom == State::OnField) g.TakeOrders(c);
             r->phase = Phase::After;
             ultimateDone = true;
             g.Log("%p %s: ultimate over (state %u); back to fighting with %.1f s, behaviour %u %s%s", c,

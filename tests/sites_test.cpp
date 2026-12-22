@@ -20,12 +20,12 @@ namespace
     struct Expected
     {
         const char* label;
-        uint32_t timeUp, tick, dispatcher, requestReturn, setBehavior, summonerDown, partyDown, appearFinished, removeNow;
+        uint32_t timeUp, tick, dispatcher, requestReturn, setBehavior, summonerDown, partyDown, appearFinished, removeNow, allowOrders;
     };
     // Relative to the image base. The fields (state +0xBD0, time +0xC30 ...) are the same in both.
     constexpr Expected Known[] = {
-        {"steam", 0xEB1BC0, 0xEB32BC, 0xEB30E4, 0x17FE204, 0x17FEA84, 0xBFC480, 0xEB1B04, 0x17FEBB8, 0x17FE250},
-        {"epic", 0xEB1BC0, 0xEB32BC, 0xEB30E4, 0x17FE214, 0x17FEA94, 0xBFC480, 0xEB1B04, 0x17FEBC8, 0x17FE260},
+        {"steam", 0xEB1BC0, 0xEB32BC, 0xEB30E4, 0x17FE204, 0x17FEA84, 0xBFC480, 0xEB1B04, 0x17FEBB8, 0x17FE250, 0x96A968},
+        {"epic", 0xEB1BC0, 0xEB32BC, 0xEB30E4, 0x17FE214, 0x17FEA94, 0xBFC480, 0xEB1B04, 0x17FEBC8, 0x17FE260, 0x96A968},
     };
     // The summon gauge: GaugeFill and the global pointer to the summon points object. Fields: points +0xA0,
     // max +0xA4, rate +0xA8, count +0xAC in both.
@@ -276,7 +276,7 @@ namespace
                 Check(rva(f.timeUp) == e.timeUp && rva(f.tick) == e.tick && rva(f.dispatcher) == e.dispatcher &&
                           rva(f.requestReturn) == e.requestReturn && rva(f.setBehavior) == e.setBehavior &&
                           rva(f.summonerDown) == e.summonerDown && rva(f.partyDown) == e.partyDown &&
-                          rva(f.appearFinished) == e.appearFinished && rva(f.removeNow) == e.removeNow &&
+                          rva(f.appearFinished) == e.appearFinished && rva(f.removeNow) == e.removeNow && rva(f.allowOrders) == e.allowOrders && f.offRemoveAfter == 0xD48 &&
                           Scan::At(f.removeNow, "48 89 5C 24 08"),
                       "functions as found by hand in " + label);
             }

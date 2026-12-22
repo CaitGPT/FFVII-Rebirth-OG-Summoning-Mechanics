@@ -43,8 +43,11 @@ namespace OGSM::Sites
         // on-field ultimate): "prev = state; state = 5; ...; SetBattleBehavior(this, eDoNothing); if (!Frozen) ...;
         // remove the character; state = 6".
         {"RemoveNow", "48 89 5C 24 08 57 B8 20 00 00 00 E8 ?? ?? ?? ?? 48 2B E0 8A 81 ?? ?? 00 00 48 8B D9 88 81 ?? ?? 00 00 C6 81 ?? ?? 00 00 05 48 81 C1 ?? ?? 00 00 E8 ?? ?? ?? ?? B2 07 48 8B CB E8 ?? ?? ?? ?? 80 BB ?? ?? 00 00 00"},
+        // A summon's action has ended: "if (no cut-scene && character) { show it; if (remove after this) RemoveNow (a
+        // virtual); else SetBattleBehavior(this, 4) }". An on-field ultimate sets "remove after this".
+        {"ActionEnded", "40 53 B8 20 00 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8B D9 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 75 ?? 48 83 BB ?? ?? 00 00 00 74 ?? B2 01 E8 ?? ?? ?? ?? 80 BB ?? ?? 00 00 00 0F 85 ?? ?? ?? ?? B2 04 48 8B CB E8 ?? ?? ?? ??"},
     };
-    enum Index { TimeUp, Tick, RequestReturn, AppearFinished, RemoveNow, SiteCount };
+    enum Index { TimeUp, Tick, RequestReturn, AppearFinished, RemoveNow, ActionEnded, SiteCount };
     static_assert(std::size(Patterns) == SiteCount);
 
     // Looked for inside a found function (first match in the given span), not across .text.
@@ -62,7 +65,8 @@ namespace OGSM::Sites
     // What the mod uses, once found.
     struct Found
     {
-        uintptr_t removeNow = 0;   // 0: not found
+        uintptr_t removeNow = 0, allowOrders = 0;   // 0: not found
+        uint32_t offRemoveAfter = 0;                // set together with allowOrders
         uintptr_t timeUp = 0, tick = 0, requestReturn = 0, setBehavior = 0, summonerDown = 0, partyDown = 0;
         uintptr_t dispatcher = 0, appearFinished = 0;
         uint32_t offState = 0, offPrev = 0, offTime = 0, offFrozen = 0, offReason = 0, offSpec = 0, offSpecType = 0;
@@ -87,7 +91,7 @@ namespace OGSM::Sites
         for (int i = 0; i < SiteCount; ++i) at[i] = FindGuarded(base, Patterns[i].pattern, &f.counts[i]);
         std::string missing;
         for (int i = 0; i < SiteCount; ++i)
-            if (!at[i] && i != AppearFinished && i != RemoveNow) {
+            if (!at[i] && i != AppearFinished && i != RemoveNow && i != ActionEnded) {
                 char b[96];
                 std::snprintf(b, sizeof(b), "%s%s (%d matches)", missing.empty() ? "" : ", ", Patterns[i].name, f.counts[i]);
                 missing += b;
@@ -144,6 +148,15 @@ namespace OGSM::Sites
             r && U32(r + 0x15) == f.offState && U32(r + 0x1E) == f.offPrev && U32(r + 0x24) == f.offState &&
             Rel32(r + 0x3A, 1, 5) == f.setBehavior && U32(r + 0x41) == f.offFrozen)
             f.removeNow = r;
+        // In RemoveNow: "AllowOrders(true)", which sets a byte on every party member. While it is 0 the Commands menu keeps
+        // Summon Abilities closed. An ultimate clears it, and the game sets it again after a cut-scene, or here.
+        if (const uintptr_t r = f.removeNow; r && Scan::At(r + 0x70, "B2 01 E8"))
+            f.allowOrders = Rel32(r + 0x72, 1, 5);
+        if (f.allowOrders && !Scan::At(f.allowOrders, "48 89 5C 24 08 48 89 6C 24 10 56 B8 30 00 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8D 4C 24 20 40 8A EA E8"))
+            f.allowOrders = 0;
+        if (const uintptr_t r = at[ActionEnded]; r && Rel32(r + 0x45, 1, 5) == f.setBehavior) f.offRemoveAfter = U32(r + 0x35);
+        // Orders without the flag cleared would send the summon away after the first one.
+        if (f.offRemoveAfter < 0x400 || f.offRemoveAfter > 0x2000) f.allowOrders = f.offRemoveAfter = 0;
         return "";
     }
 

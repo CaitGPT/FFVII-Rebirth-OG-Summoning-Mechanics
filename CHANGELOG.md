@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- Posh Chocobo, Magic Pot and Moogle Trio take orders after their ultimate: their abilities, Dismiss Summon and swapping
+  work for as long as they stay.
+
 ## 1.0.0
 
 First release.
@@ -12,5 +17,4 @@ First release.
 - Optional: summon at any time with no gauge, and swap the summon that is out for another; several summons per battle; no
   stagger needed; a faster summon gauge; more frequent attacks; summon damage past 9,999.
 - A settings page in the game's menu with reLink, or a settings file without it.
-- Known limit: Posh Chocobo takes no orders after its ultimate, so it can't be dismissed or swapped until it leaves.
 - Game code found by byte patterns on the Steam and Epic builds.

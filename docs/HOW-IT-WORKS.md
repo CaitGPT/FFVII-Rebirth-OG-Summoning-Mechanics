@@ -55,6 +55,10 @@ object built later at the same address is a new summon.
    it back there (`RestorePlace`), with `GetCharacterFeetLocation` and `SetCharacterLocation`, two functions of the
    game's AI controllers. Then it shows the summon with `SetAppear(true)` (`RestoreShow`) and has the game show the HUD's
    summon bar again (below). For a second it checks that the summon is not back in the air.
+   After an ultimate on the field there is one more thing to undo. The Commands menu opens Summon Abilities only while a byte
+   on the summoner is set. Every ultimate clears it. The game sets it again when a cut-scene ends, or when it removes the
+   summon, which the mod prevents. So the mod makes the same call, and clears the summon's "remove me after this action"
+   flag, or its first order would send it away.
 4. **The countdown.** The game's "time up" still runs every frame, but from a fixed 1000 seconds, so it never reaches 0
    and never starts a second ultimate. The mod applies the step the game took to the summon's real time, so the
    game's pauses still apply.
@@ -378,5 +382,5 @@ one page over every kind of entry the mod hooks.
 
 ## Open questions
 
-- A summoner who is knocked out has not been tried in the game, nor have four of the summons with an ultimate on the field.
+- A summoner who is knocked out has not been tried in the game.
 - Materia Loadouts would need a change to apply loadouts with summon materia in weapon and armour slots.

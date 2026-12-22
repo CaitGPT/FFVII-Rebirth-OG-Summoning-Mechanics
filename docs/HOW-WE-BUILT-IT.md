@@ -115,6 +115,11 @@ The director then played the release build. The log of that session showed one m
 ultimate. The big summons end their ultimate in a cut-scene and the game takes them away. This one ends it on the field and
 removes itself, by a function we had not looked at.
 
+It stayed after that, and took no orders. We compared its data with an unmodded one's, looked for statuses, and reset the
+fields that differed. Nothing helped, because we were looking at the wrong character. The menu asks the summoner whether
+orders are allowed, and an ultimate on the field switches that off until the summon has gone. The game's own function turns
+it on again. Magic Pot and Moogle Trio end their ultimates on the field too, so the same call covers them.
+
 A later start of the game had no Custom Training at all. A start had hung, as this machine's starts sometimes do, and reLink had switched to
 its safe mode and paused the archives. It says so in a window at the title. Our script had pressed the button that closes it.
 

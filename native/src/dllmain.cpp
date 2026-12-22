@@ -48,7 +48,7 @@
 
 namespace OGSM
 {
-    constexpr const char* Version = "1.0.0";
+    constexpr const char* Version = "1.0.1";
 
     // ---- Log: lines are queued by the game thread and written by a background thread. ----
     std::mutex log_mutex;
@@ -242,6 +242,14 @@ namespace OGSM
             return reinterpret_cast<CheckFn>(sites.summonerDown)() && !reinterpret_cast<CheckFn>(sites.partyDown)();
         }
         bool SetBehavior(void* c, uint8_t b) { return reinterpret_cast<SetBehaviorFn>(sites.setBehavior)(c, b); }
+        // After an on-field ultimate: the summon is no longer removed when its next action ends, and the party can use the
+        // Summon Abilities again.
+        void TakeOrders(void* c)
+        {
+            if (!sites.allowOrders) return;
+            At<uint8_t>(c, sites.offRemoveAfter) = 0;
+            reinterpret_cast<void(__fastcall*)(void*, uint8_t)>(sites.allowOrders)(nullptr, 1);
+        }
         void RequestReturn(void* c) { reinterpret_cast<VoidFn>(sites.requestReturn)(c); }
         void Show(void* c) { Call(c, STR("/Script/EndGame.EndBattleAISummonBaseController:SetAppear"), true, set_appear); }
         // Where the summon's feet are, and putting them somewhere: the two functions of the game's AI controllers for
@@ -1515,7 +1523,7 @@ namespace OGSM
         Mod()
         {
             ModName = STR("OGSummoningMechanics");
-            ModVersion = STR("1.0.0");
+            ModVersion = STR("1.0.1");
             ModAuthors = STR("CaitGPT");
             ModDescription = STR("Summons work more as in the 1997 game: ultimate on arrival, MP cost, and more");
             InitializeCriticalSection(&lock);

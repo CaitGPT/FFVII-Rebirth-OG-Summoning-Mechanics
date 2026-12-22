@@ -26,8 +26,6 @@
   Summon Abilities also list the party member's own summons. Choose one and the first summon leaves; the new one arrives a few
   seconds later. You can also choose the one that is out: it leaves, returns with its ultimate and starts its time again.
 
-Posh Chocobo is an exception. After its ultimate it takes no orders, so you can't dismiss or swap it for the 30 seconds it stays.
-
 A greyed-out summon means one of these: not enough ATB or MP, a place too small for it, or a battle that doesn't
 allow it.
 
