@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Summons move again after their ultimate. The large ones attacked, but stayed on one spot. Reported by alv0000.
+- Odin stays in the saddle. After his ultimate he could hover above his horse. Reported by alv0000.
+- New choice for Summons Cost MP: 1997 costs. Calling a summon costs what it did in the 1997 game, from 14 MP (Chocobo &
+  Moogle) to 180 (Phoenix). For mods that raise the party's MP to that game's scale, such as Original-style MP Values.
+  Requested by MediatedYT.
+
 ## 1.0.1
 
 - Posh Chocobo, Magic Pot and Moogle Trio take orders after their ultimate: their abilities, Dismiss Summon and swapping

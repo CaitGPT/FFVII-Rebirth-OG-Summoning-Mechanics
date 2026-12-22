@@ -150,8 +150,12 @@ namespace
         void SetWait(void* c, float s) { C(c).wait = s; ++C(c).waitSets; }
         int shows = 0, puts = 0;
         void Show(void* c) { ++shows; C(c).shownAt = C(c).z; }
-        int orders = 0;
+        int orders = 0, noted = 0, woken = 0;
         void TakeOrders(void*) { ++orders; }
+        void NoteBody(void*) { ++noted; }
+        void WakeBody(void*) { ++woken; }
+        void KeepSeats(void*) { ++seats; }
+        int seats = 0;
         Place Feet(void* c)
         {
             Place p;
@@ -323,10 +327,12 @@ namespace
             Ctrl k;
             int kept = 0;
             p.Run(k, 400.f, [&](Ctrl& x) { kept += x.state != State::Gone && p.d.KeepFromRemoval(&x, true); });
+            Check(p.g.noted == 1 && p.g.woken == 1 && p.g.seats > 100, n, "a cut-scene summon's body is noted on arrival, woken once, its rider watched");
             Check(kept == 0 && p.g.orders == 0, n, "a cut-scene summon is never kept from removal; the game lets it take orders");
         }
         Check(s.g.barAsks == 1, n, "the HUD summon bar shown again once");
         Check(s.g.orders == 1, n, "takes orders again after the ultimate");
+        Check(s.g.noted == 1 && s.g.woken == 0 && s.g.seats == 0, n, "its body was never put away: nothing to wake");
     }
 
     void OneShot()
@@ -1036,18 +1042,27 @@ namespace
     {
         const char* n = "MP cost";
         Check(SummonMpCount == 15, n, "15 summons");
-        int lo = 1000, hi = 0;
-        bool rows = true;
+        int lo = 1000, hi = 0, lo97 = 1000, hi97 = 0;
+        bool rows = true, order = true;
         for (int i = 0; i < SummonMpCount; ++i) {
             const SummonMp& m = SummonMps[i];
             lo = m.cost < lo ? m.cost : lo;
             hi = m.cost > hi ? m.cost : hi;
+            lo97 = m.original < lo97 ? m.original : lo97;
+            hi97 = m.original > hi97 ? m.original : hi97;
+            order = order && (i == 0 || m.original >= SummonMps[i - 1].original) && m.original > m.cost;
             rows = rows && std::wcsncmp(m.spec, L"SU", 2) == 0;
             rows = rows && std::wcslen(m.row) == 19 && std::wcsncmp(m.row, L"M_SMN_", 6) == 0 && std::wcscmp(m.row + 9, L"_atk001_01") == 0;
             for (int k = 0; k < i; ++k)
                 rows = rows && std::wcscmp(m.row, SummonMps[k].row) != 0 && std::wcscmp(m.spec, SummonMps[k].spec) != 0;
         }
         Check(lo == 10 && hi == 40 && rows, n, "10 to 40, each summon's own row");
+        Check(lo97 == 14 && hi97 == 180 && order, n, "14 to 180 with the 1997 costs, in the same order");
+        Check(SummonMps[3].Cost(MpCost::On) == 16 && SummonMps[3].Cost(MpCost::Original) == 32, n, "Shiva: 16, or 32 as in 1997");
+        MpField change;   // the setting changes in the game, back and forth, then off
+        Check(change.Value(0, 16, true) == 16 && change.Value(16, 32, true) == 32 && change.Value(32, 32, true) == 32 && change.Value(32, 16, true) == 16 &&
+              change.Value(16, 32, true) == 32 && change.Value(32, 32, false) == 0 && change.Value(0, 16, true) == 16, n, "from one cost to the other and off");
+        Check(change.Value(12, 32, true) == 12 && change.Value(12, 16, false) == 12, n, "another mod's cost after a change stays");
         MpField f;
         Check(f.Value(0, 16, true) == 16 && f.Value(16, 16, true) == 16 && f.Value(16, 16, false) == 0 && f.Value(0, 16, true) == 16, n,
               "put in, kept, taken out, put in again");
@@ -1256,7 +1271,7 @@ namespace
         Settings raw;
         raw.freely = true;
         const Settings s = Effective(raw);
-        Check(s.gauge == Gauge::AtOnce && s.noStagger && s.several && s.freely && s.mpCost, n, "stands for the three gauge settings");
+        Check(s.gauge == Gauge::AtOnce && s.noStagger && s.several && s.freely && s.mpCost != MpCost::Off, n, "stands for the three gauge settings");
         raw.freely = false;
         raw.gauge = Gauge::Faster;
         Check(Effective(raw).gauge == Gauge::Faster && !Effective(raw).noStagger && !Effective(raw).several, n, "off: they decide");
@@ -1547,13 +1562,23 @@ namespace
         Check(d.gauge == Gauge::Normal && d.faster == 3.f, n, "the gauge keeps the game's pace by default");
 
         Check(d.anySlot, n, "summon materia in any slot by default");
-        Check(d.mpCost && d.dismiss && !d.freely && !d.several && !d.noStagger && d.pace == Pace::Normal && !d.breakLimit, n,
+        Check(d.mpCost == MpCost::On && d.dismiss && !d.freely && !d.several && !d.noStagger && d.pace == Pace::Normal && !d.breakLimit, n,
               "MP cost and Dismiss Summon on, the other options off by default");
         Settings o;
         std::string no;
         ParseSettings("SummonsInAnySlot=0\nMPCost=0\nDismissCommand=false\nSummonFreely=1\nSeveralSummons=1\nNoStagger=true\nAttackPace=fastest\nBreakDamageLimit=1\n", o, no);
-        Check(!o.anySlot && !o.mpCost && !o.dismiss && o.freely && o.several && o.noStagger && o.pace == Pace::Fastest && o.breakLimit && no.empty(), n,
+        Check(!o.anySlot && o.mpCost == MpCost::Off && !o.dismiss && o.freely && o.several && o.noStagger && o.pace == Pace::Fastest && o.breakLimit && no.empty(), n,
               "the options read", no.c_str());
+        const struct { const char* text; MpCost want; } mps[] = {{"MPCost=1", MpCost::On}, {"MPCost=On", MpCost::On}, {"MPCost=1997 costs", MpCost::Original},
+            {"MPCost=Original", MpCost::Original}, {"MPCost=1997", MpCost::Original}, {"MPCost=Off", MpCost::Off}, {"MPCost=0", MpCost::Off}};
+        for (const auto& m : mps) {
+            std::string why;
+            ParseSettings(m.text, o, why);
+            Check(o.mpCost == m.want && why.empty(), n, m.text);
+        }
+        std::string badMp;
+        ParseSettings("MPCost=1997 costs\nMPCost=cheap\n", o, badMp);
+        Check(o.mpCost == MpCost::Original && badMp.find("MPCost=cheap") != std::string::npos, n, "a bad MP cost is ignored and named");
         ParseSettings("AttackPace=Fast\nAttackPace=quick\n", o, no);
         Check(o.pace == Pace::Fast && no.find("AttackPace=quick") != std::string::npos, n, "a bad pace is ignored and named");
 

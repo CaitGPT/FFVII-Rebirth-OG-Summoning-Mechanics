@@ -281,6 +281,15 @@ namespace
                       "functions as found by hand in " + label);
             }
         }
+        Sites::BodyFound body;
+        const std::string body_why = Sites::ResolveBody(base, body);
+        Check(body_why.empty(), "resolve the summon's body: " + body_why);
+        if (body_why.empty()) {
+            std::printf("   %s\n", Sites::DescribeBody(base, body).c_str());
+            Check(body.offMover == 0x4B8 && body.slotMover == 0x118, "the mover as found by hand");
+            if (label == "steam")
+                Check(body.putAway - base == 0xA5064C && body.release - base == 0xBF9050 && body.unset - base == 0x123EBA4, "the body functions as found by hand in steam");
+        }
         Sites::GaugeFound gf;
         const std::string gwhy = Sites::ResolveGauge(base, gf);
         Check(gwhy.empty(), "resolve the gauge: " + gwhy);

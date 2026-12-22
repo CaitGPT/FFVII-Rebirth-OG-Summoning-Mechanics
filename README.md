@@ -39,6 +39,12 @@ Calling a summon costs MP as well as ATB, like a spell:
 These are the 1997 game's costs at this game's scale (its dearest spell costs 40 MP). The Summon list shows them, and
 greys out a summon the party member can't pay for.
 
+With `MPCost=1997 costs` a call costs what it did in the 1997 game: Chocobo & Moogle 14, Shiva 32, Ifrit 34, Ramuh 40, Titan
+46, Leviathan 78, Odin 80, Kujata 110, Alexander 120, Bahamut Arisen 140 (Neo Bahamut's), Phoenix 180. Summons that
+game didn't have: Moogle Trio and Posh Chocobo 14, Magic Pot 60, Gilgamesh 160. This is for mods that raise the party's MP
+to that game's scale, such as [Original-style MP Values](https://www.nexusmods.com/finalfantasy7rebirth/mods/1702).
+Without one, most of the party can't pay for the larger summons.
+
 Summon materia can go in weapon and armour slots, as many as are free, and the summon slot is an extra one. A party member
 can call any of the summons they carry; each arrives at its own materia's level, and its materia gives its stats as in the
 summon slot. A materia is in one place at a time: putting it in a new slot takes it out of the old one.
@@ -80,7 +86,7 @@ menu: Options, Mods, OG Summoning Mechanics. Without it, edit `OGSummoningMechan
 | Ultimate on Arrival | `Enabled` | `1` | `0`: the ultimate comes at the end, as in the unmodded game |
 | After the Ultimate | `AfterUltimate` | `Stay` | `Leave`: the summon leaves after its ultimate, one attack as in the 1997 game |
 | Summon Materia in Any Slot | `SummonsInAnySlot` | `1` | `0`: the materia menus offer summon materia for the summon slot only. Those already in other slots stay there |
-| Summons Cost MP | `MPCost` | `1` | `0`: no MP cost |
+| Summons Cost MP | `MPCost` | `On` | `1997 costs`: 14 to 180 MP, as in the 1997 game. `Off`: no MP cost. `1` and `0` still work |
 | Dismiss Summon Command | `DismissCommand` | `1` | `0`: no such command |
 | Summon Freely | `SummonFreely` | `0` | `1`: summon at any time, and swap the summon that is out for another. The next three settings then have no effect, and the menu hides them |
 | Several Summons per Battle | `SeveralSummons` | `0` | `1`: when a summon is gone the summon gauge starts again, so another can be called |

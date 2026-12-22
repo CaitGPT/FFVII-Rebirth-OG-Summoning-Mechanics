@@ -90,6 +90,10 @@ namespace OGSM
     }
 
     // How long a summon waits between its own attacks (options.hpp).
+    // What calling a summon costs.
+    enum class MpCost : uint8_t { Off, On, Original };
+    inline const char* MpCostName(MpCost m) { return m == MpCost::Off ? "Off" : m == MpCost::On ? "On" : "1997 costs"; }
+
     enum class Pace : uint8_t
     {
         Normal,     // the game's wait (5 or 8 seconds, from its summon table)
@@ -139,7 +143,7 @@ namespace OGSM
         bool several = false;         // when a summon is gone the gauge starts again, so another can be called
         bool freely = false;          // summon whenever you like: no gauge to fill, and a summon that is out can be swapped
         bool anySlot = true;          // summon materia go in weapon and armour slots too (slots.hpp)
-        bool mpCost = true;           // calling a summon costs MP
+        MpCost mpCost = MpCost::On;   // calling a summon costs MP: at this game's scale, or as much as in 1997
         bool dismiss = true;          // a Dismiss Summon command among the Summon Abilities
         Pace pace = Pace::Normal;     // how often a summon attacks by itself
         bool breakLimit = false;      // a summon's hits can go past 9,999
@@ -431,6 +435,7 @@ namespace OGSM
             r->full = t;
             if (settings.trace) r->arrived = g.See(c);
             if (settings.restorePlace) r->ground = g.Feet(c);
+            g.NoteBody(c);
             leader = c;
             leaderId = r->id;
             ultimateDone = false;
@@ -505,6 +510,7 @@ namespace OGSM
             g.SetTime(c, now);
             if (r->barRetry) RetryBar(c, r, dt);
             if (r->settling) Settle(c, r, dt);
+            if (r->ultimateFrom != State::OnField) g.KeepSeats(c);
             if (settings.trace) Watch(c, r, dt);
             return result;
         }
@@ -596,6 +602,7 @@ namespace OGSM
             g.SetTime(c, r->full);
             const bool changed = g.SetBehavior(c, settings.restoreBehavior);
             SetDown(c, r);   // before it is shown
+            if (r->ultimateFrom != State::OnField) g.WakeBody(c);   // the cut-scene has put it away: it could attack, but not walk
             if (settings.restoreShow) g.Show(c);
             // The game lets the party give orders again after a cut-scene ultimate, but not after one on the field.
             if (r->ultimateFrom == State::OnField) g.TakeOrders(c);

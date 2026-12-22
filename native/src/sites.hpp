@@ -160,6 +160,67 @@ namespace OGSM::Sites
         return "";
     }
 
+    // ---- The summon's body after a cut-scene ultimate (optional: without it the summon attacks but cannot walk). ----
+    //
+    // When the cut-scene ends, the game puts the summon away: PutAway(character, away, no collision) hides it, switches its
+    // collision off and asks its movement for mode "none" (reason 7). PutAway(character, false, false) is the exact
+    // reverse. The start of the ultimate asks for the mode "flying" (reason 0) and for one more setting, and nothing takes
+    // those back, since the summon is about to leave. Each request has a function that takes it back.
+    constexpr Site BodyPatterns[] = {
+        {"PutAway", "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 B8 20 00 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 8D 99 ?? ?? 00 00 41 8A F8 48 8B 03 40 8A EA 48 8B F1 44 8A C2 B2 08 48 8B CB FF 50 ?? 48 8B 03 44 8A C7 B2 08 48 8B CB FF 50 ?? 48 81 C6 ?? ?? 00 00 48 8B CE 48 8B 06 FF 90 ?? ?? 00 00 B2 07 48 8B C8 40 84 ED 0F 84"},
+        // In the ultimate's start: "mover = character->Mover(); mover->Request(0, flying, 0); mover->Set(0, 0)".
+        {"UltimateMove", "48 8D 88 ?? ?? 00 00 48 8B 01 FF 90 ?? ?? 00 00 45 33 C9 41 B0 02 48 8B C8 33 D2 48 8B D8 E8 ?? ?? ?? ?? 45 33 C0 33 D2 48 8B CB E8"},
+    };
+    enum BodyIndex { PutAway, UltimateMove, BodyCount };
+    static_assert(std::size(BodyPatterns) == BodyCount);
+    // Unset(mover, reason) takes back what Set asked for. Two functions have this shape; the field (%s) tells them apart.
+    constexpr const char* UnsetShape = "B8 28 00 00 00 E8 ?? ?? ?? ?? 48 2B E0 44 8A 89 %s 4C 8B D1 0F B6 C2 48 81 C1 ?? ?? 00 00 BA 01 00 00 00 C4 E2 79 F7 D2 F7 D2 21 11 E8";
+    // PutAway(false): "mover->Release(7, 0); ...".
+    constexpr const char* PutBackShape = "45 33 C0 E8 ?? ?? ?? ?? 48 8B 06 48 8B CE FF 90 ?? ?? 00 00 48 8B C8 B2 07 E8";
+
+    struct BodyFound
+    {
+        uintptr_t putAway = 0, release = 0, unset = 0;
+        uint32_t offMover = 0, slotMover = 0;   // the part of a character with the virtual that gives its mover
+        int counts[BodyCount]{};
+    };
+
+    inline std::string ResolveBody(uintptr_t base, BodyFound& f)
+    {
+        uintptr_t at[BodyCount]{};
+        for (int i = 0; i < BodyCount; ++i) at[i] = FindGuarded(base, BodyPatterns[i].pattern, &f.counts[i]);
+        for (int i = 0; i < BodyCount; ++i)
+            if (!at[i]) return std::string("pattern ") + BodyPatterns[i].name + " (" + std::to_string(f.counts[i]) + " matches)";
+        const uintptr_t a = at[PutAway], u = at[UltimateMove];
+        const uintptr_t back = Rel32(a + 100, 2, 6);
+        if (!Scan::At(back, PutBackShape)) return "PutAway(false) is not as expected";
+        f.offMover = U32(u + 3);
+        f.slotMover = U32(u + 12);
+        if (U32(a + 76) != f.offMover || U32(a + 88) != f.slotMover || U32(back + 16) != f.slotMover) return "the mover is reached in two ways";
+        // Set (the second call of the ultimate's start) and Unset work on the same field.
+        const uintptr_t set = Rel32(u + 43, 1, 5);
+        if (!Scan::At(set + 13, "44 8A 89")) return "Set is not as expected";
+        const uint32_t field = U32(set + 16);
+        char bytes[16], shape[256];
+        std::snprintf(bytes, sizeof(bytes), "%02X %02X %02X %02X", field & 0xFF, field >> 8 & 0xFF, field >> 16 & 0xFF, field >> 24);
+        std::snprintf(shape, sizeof(shape), UnsetShape, bytes);
+        int n = 0;
+        const uintptr_t unset = FindGuarded(base, shape, &n);
+        if (!unset) return "Unset (" + std::to_string(n) + " matches)";
+        f.putAway = a;
+        f.release = Rel32(back + 3, 1, 5);
+        f.unset = unset;
+        return "";
+    }
+
+    inline std::string DescribeBody(uintptr_t base, const BodyFound& f)
+    {
+        char b[160];
+        std::snprintf(b, sizeof(b), "PutAway +0x%llx, Release +0x%llx, Unset +0x%llx; mover +0x%x slot +0x%x", (unsigned long long)(f.putAway - base),
+                      (unsigned long long)(f.release - base), (unsigned long long)(f.unset - base), f.offMover, f.slotMover);
+        return b;
+    }
+
     // ---- The summon gauge (optional: without it the gauge fills at the game's pace and the rest works). ----
     //
     // The battle's summon points live in an object the game reaches through a global pointer: points (int, +0xA0 on

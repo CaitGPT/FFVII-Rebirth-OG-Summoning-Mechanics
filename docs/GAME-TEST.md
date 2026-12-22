@@ -11,6 +11,9 @@ gives a fight against a chosen opponent. The Epic copy also ran our other mods.
 | --- | --- | --- |
 | Ultimate on arrival, then 60 seconds of fighting, then the summon leaves with no second ultimate | Titan, Odin, Leviathan, Gilgamesh, Alexander, Ifrit, Kujata, Shiva, Ramuh | Kujata, Leviathan |
 | The same for the summons with their ultimate on the field, 30 seconds of fighting | Posh Chocobo, Magic Pot, Moogle Trio (1.0.1) | not tried |
+| Walking after the ultimate (1.1.0), measured against the unmodded game; Odin and Ifrit also against a fast enemy with 84,000 HP. Alexander never walks, unmodded either | Odin, Gilgamesh, Ifrit, Leviathan, Alexander | not tried |
+| `MPCost=1997 costs` (1.1.0) with Original-style MP Values and Spell Costs: shown, paid once and kept, grey when too dear, switched during a fight | Pass | not tried |
+| Leviathan carries out both its abilities when ordered (two ATB bars) | Pass | not tried |
 | They take orders after the ultimate, and can be dismissed | Pass (1.0.1); swapped with Posh Chocobo only | not tried |
 | The summon is visible and on the ground after its ultimate (the cut-scene leaves some of them up to 33 m in the air) | Pass | Pass |
 | Summon materia in weapon and armour slots, from both materia screens, with the pad and the keyboard; the summon tab; summons in the All list | Pass | Pass (one screen, pad) |
@@ -39,16 +42,18 @@ won't apply it: "Ifrit Materia can't go in that slot. Nothing was changed."
 
 ## Not tested
 
+- 1.1.0 on Epic. The game's code was found there by the offline tests only.
+- The walking fix (1.1.0) with Bahamut Arisen, Titan, Kujata, Phoenix, Shiva, Ramuh, and Chocobo & Moogle.
 - Magic Pot and Moogle Trio from their own materia. A test build made Cloud's Posh Chocobo materia call them.
 - Carbuncle, Cactuar and the original Chocobo Chick. The game has them switched off: Carbuncle never came when we called it.
-- Orders to the large summons. Leviathan's Summon Abilities opened after its ultimate, but we had one ATB bar and its
-  abilities cost two.
 - A summoner who is knocked out while the summon is out.
 - Every summon, every party member and every story battle.
 - Other mods that change summons.
 
-## Faults the tests found, all fixed
+## Faults found, all fixed
 
+- The large summons did not walk after their ultimate (fixed in 1.1.0; reported by a player). Our tests used an enemy that
+  stands still, and the summons reached it from where they stood.
 - The HUD's summon bar stayed away after the ultimate.
 - The summon fought on, but could not be seen. The cut-scene had left it hidden.
 - Titan hung 8 m in the air for his whole stay.

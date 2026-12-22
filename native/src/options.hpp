@@ -17,7 +17,8 @@ namespace OGSM
     // The 1997 game's costs, scaled to this one. Fitted on the 14 attack spells both games have, a spell that cost m
     // there costs about 2.378 * m^0.544 here (logarithmic least squares; spells here cost from 2 to 40). Each summon's
     // 1997 cost goes through that line; the summons the 1997 game didn't have get a cost near the ones of their rank.
-    // docs/HOW-IT-WORKS.md has the working.
+    // docs/HOW-IT-WORKS.md has the working. The second number is the 1997 cost itself, for the setting that asks for it;
+    // the four summons that game didn't have get one that keeps their place in the order.
     //
     // The game's row for calling a summon (BattleAbility, "M_SMN_<number>_atk001_01") has an MP field like a spell's,
     // set to 0. The mod puts the cost there, in memory, and the game charges it with the ATB.
@@ -26,24 +27,27 @@ namespace OGSM
         const wchar_t* row;    // the command that calls it (BattleAbility)
         const wchar_t* spec;   // the summon itself (BattleSummonSpec), as a party member's summon materia names it
         const char* name;
-        int32_t cost;
+        int32_t cost;          // MPCost=On: at this game's scale
+        int32_t original;      // MPCost=1997 costs: what it cost there (for mods that give this game's MP the 1997 scale)
+
+        int32_t Cost(MpCost m) const { return m == MpCost::Original ? original : cost; }
     };
     constexpr SummonMp SummonMps[] = {
-        {L"M_SMN_001_atk001_01", L"SU0001_00_Chocobo_Standard", "Chocobo & Moogle", 10},
-        {L"M_SMN_110_atk001_01", L"SU0006_04_Moogle_BardEnd2", "Moogle Trio", 10},
-        {L"M_SMN_108_atk001_01", L"SU0009_01_Hinachocobo_VariationEND2", "Posh Chocobo", 10},
-        {L"M_SMN_004_atk001_01", L"SU0002_00_Shiva_Standard", "Shiva", 16},
-        {L"M_SMN_003_atk001_01", L"SU0000_00_Ifrit_Standard", "Ifrit", 16},
-        {L"M_SMN_010_atk001_01", L"SU1000_00_Ramuh_Standard", "Ramuh", 18},
-        {L"M_SMN_101_atk001_01", L"SU2000_00_Titan_Standard", "Titan", 19},
-        {L"M_SMN_109_atk001_01", L"SU2070_00_Magicpot_StandardEND2", "Magic Pot", 22},
-        {L"M_SMN_005_atk001_01", L"SU0004_00_Leviathan_Standard", "Leviathan", 25},
-        {L"M_SMN_106_atk001_01", L"SU2015_00_Sleipnir_Standard", "Odin", 26},
-        {L"M_SMN_104_atk001_01", L"SU2020_00_Kjata_Standard", "Kujata", 31},
-        {L"M_SMN_103_atk001_01", L"SU2030_00_Alexander_Standard", "Alexander", 32},
-        {L"M_SMN_105_atk001_01", L"SU2050_00_NeoBahamut_Standard", "Bahamut Arisen", 35},
-        {L"M_SMN_107_atk001_01", L"SU2060_00_Gilgamesh_Standard", "Gilgamesh", 38},
-        {L"M_SMN_102_atk001_01", L"SU2040_00_Phoenix_Standard", "Phoenix", 40},
+        {L"M_SMN_001_atk001_01", L"SU0001_00_Chocobo_Standard", "Chocobo & Moogle", 10, 14},
+        {L"M_SMN_110_atk001_01", L"SU0006_04_Moogle_BardEnd2", "Moogle Trio", 10, 14},
+        {L"M_SMN_108_atk001_01", L"SU0009_01_Hinachocobo_VariationEND2", "Posh Chocobo", 10, 14},
+        {L"M_SMN_004_atk001_01", L"SU0002_00_Shiva_Standard", "Shiva", 16, 32},
+        {L"M_SMN_003_atk001_01", L"SU0000_00_Ifrit_Standard", "Ifrit", 16, 34},
+        {L"M_SMN_010_atk001_01", L"SU1000_00_Ramuh_Standard", "Ramuh", 18, 40},
+        {L"M_SMN_101_atk001_01", L"SU2000_00_Titan_Standard", "Titan", 19, 46},
+        {L"M_SMN_109_atk001_01", L"SU2070_00_Magicpot_StandardEND2", "Magic Pot", 22, 60},
+        {L"M_SMN_005_atk001_01", L"SU0004_00_Leviathan_Standard", "Leviathan", 25, 78},
+        {L"M_SMN_106_atk001_01", L"SU2015_00_Sleipnir_Standard", "Odin", 26, 80},
+        {L"M_SMN_104_atk001_01", L"SU2020_00_Kjata_Standard", "Kujata", 31, 110},
+        {L"M_SMN_103_atk001_01", L"SU2030_00_Alexander_Standard", "Alexander", 32, 120},
+        {L"M_SMN_105_atk001_01", L"SU2050_00_NeoBahamut_Standard", "Bahamut Arisen", 35, 140},
+        {L"M_SMN_107_atk001_01", L"SU2060_00_Gilgamesh_Standard", "Gilgamesh", 38, 160},
+        {L"M_SMN_102_atk001_01", L"SU2040_00_Phoenix_Standard", "Phoenix", 40, 180},
     };
     constexpr int SummonMpCount = int(sizeof(SummonMps) / sizeof(SummonMps[0]));
 
@@ -74,13 +78,14 @@ namespace OGSM
     {
         bool seen = false;
         int32_t original = 0;
+        int32_t put = 0;       // what the mod last left there: another of our costs when the setting has changed since
 
         // The value to leave in the field, which holds `now`. `cost`: ours; `on`: the MPCost setting.
         int32_t Value(int32_t now, int32_t cost, bool on)
         {
             if (!seen) { seen = true; original = now; }
-            else if (now != original && now != cost) original = now;   // the table was loaded again or changed
-            return on && original == 0 ? cost : original;
+            else if (now != original && now != cost && now != put) original = now;   // the table was loaded again or changed
+            return put = on && original == 0 ? cost : original;
         }
     };
 

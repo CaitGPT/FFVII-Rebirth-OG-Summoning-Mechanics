@@ -81,7 +81,12 @@ namespace OGSM
             else if (key == "severalsummons") ok = ParseBool(value, s.several);
             else if (key == "summonfreely") ok = ParseBool(value, s.freely);
             else if (key == "summonsinanyslot") ok = ParseBool(value, s.anySlot);
-            else if (key == "mpcost") ok = ParseBool(value, s.mpCost);
+            else if (key == "mpcost") {
+                const std::string l = Word(value);
+                bool on = false;
+                if (l == "1997costs" || l == "1997" || l == "original") s.mpCost = MpCost::Original;
+                else if ((ok = ParseBool(value, on)) == true) s.mpCost = on ? MpCost::On : MpCost::Off;
+            }
             else if (key == "dismisscommand") ok = ParseBool(value, s.dismiss);
             else if (key == "attackpace") {
                 const std::string l = Word(value);
@@ -113,11 +118,11 @@ namespace OGSM
     inline std::string Describe(const Settings& s)
     {
         char b[500];
-        std::snprintf(b, sizeof(b), "SummonsInAnySlot=%d SummonFreely=%d SummonGauge=%s FasterMultiplier=%g NoStagger=%d SeveralSummons=%d MPCost=%d "
+        std::snprintf(b, sizeof(b), "SummonsInAnySlot=%d SummonFreely=%d SummonGauge=%s FasterMultiplier=%g NoStagger=%d SeveralSummons=%d MPCost=%s "
                                     "Enabled=%d AfterUltimate=%s MaxWaitSeconds=%.1f DismissCommand=%d AttackPace=%s "
                                     "BreakDamageLimit=%d RestoreBehavior=%u RestoreShow=%d RestorePlace=%d RestoreBar=%d "
                                     "Trace=%d Log=%d",
-                      s.anySlot, s.freely, GaugeName(s.gauge), s.faster, s.noStagger, s.several, s.mpCost, s.enabled,
+                      s.anySlot, s.freely, GaugeName(s.gauge), s.faster, s.noStagger, s.several, MpCostName(s.mpCost), s.enabled,
                       s.stay ? "Stay" : "Leave", s.maxWait, s.dismiss, PaceName(s.pace), s.breakLimit,
                       s.restoreBehavior, s.restoreShow, s.restorePlace, s.restoreBar, s.trace, s.log);
         return b;

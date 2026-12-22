@@ -55,6 +55,13 @@ object built later at the same address is a new summon.
    it back there (`RestorePlace`), with `GetCharacterFeetLocation` and `SetCharacterLocation`, two functions of the
    game's AI controllers. Then it shows the summon with `SetAppear(true)` (`RestoreShow`) and has the game show the HUD's
    summon bar again (below). For a second it checks that the summon is not back in the air.
+   The cut-scene does more than hide the summon. When it ends, the game puts the summon away with one function: hidden, no
+   collision, and movement mode "none". The start of the ultimate has also asked for the mode "flying", and nothing takes
+   that back. A summon in that state attacks but cannot walk. The mod calls the same function with "not away", and the two
+   functions that take the requests back.
+   Odin is two characters. The controller has Sleipnir; Odin is attached to the horse. The cut-scene leaves his capsule 2.2 m
+   up and his mesh as far down, and if the game then resets one of them he hovers over the saddle, or sinks into the horse.
+   The mod notes the sum of the two offsets on arrival and keeps it.
    After an ultimate on the field there is one more thing to undo. The Commands menu opens Summon Abilities only while a byte
    on the summoner is set. Every ultimate clears it. The game sets it again when a cut-scene ends, or when it removes the
    summon, which the mod prevents. So the mod makes the same call, and clears the summon's "remove me after this action"
@@ -160,6 +167,10 @@ is loose (R² 0.49), since the two games price some families quite differently, 
 Each summon's 1997 cost goes through it: Shiva's 32 becomes 16, Phoenix's 180 becomes 40. Bahamut Arisen uses Neo
 Bahamut's 140. Four summons were not in the 1997 game: Moogle Trio and Posh Chocobo cost what Chocobo & Moogle costs, Magic
 Pot 22 and Gilgamesh 38.
+
+`MPCost=1997 costs` skips the fit and uses the old costs themselves, 14 to 180, for mods that raise MP to that game's scale.
+Magic Pot (60) and Gilgamesh (160) get what the fit gives backwards from 22 and 38, rounded. The setting can change
+during play, so the mod remembers the number it last wrote, or its own old cost would look like another mod's.
 
 Calling a summon is a battle command, with a row in the game's command table (`BattleAbility`,
 `M_SMN_<number>_atk001_01`). The row has an MP field, as a spell's has, set to 0. The mod writes the cost there, in

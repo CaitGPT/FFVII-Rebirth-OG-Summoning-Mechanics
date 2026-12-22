@@ -24,6 +24,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -48,7 +49,7 @@
 
 namespace OGSM
 {
-    constexpr const char* Version = "1.0.1";
+    constexpr const char* Version = "1.1.0";
 
     // ---- Log: lines are queued by the game thread and written by a background thread. ----
     std::mutex log_mutex;
@@ -92,7 +93,8 @@ namespace OGSM
         for (const auto& l : lines) f << l << "\n";
     }
 
-    std::atomic<bool> want_mp{true}, want_dismiss{true}, want_break{false}, want_trace{true}, want_freely{false}, want_slots{true};
+    std::atomic<MpCost> want_mp{MpCost::On};
+    std::atomic<bool> want_dismiss{true}, want_break{false}, want_trace{true}, want_freely{false}, want_slots{true};
 
     // ---- What the mod costs: the game thread's time in its hooks, without the game's own functions they call. Two reads
     // of the CPU's counter per hook; with Trace, a line every 30 seconds. All hooks run on the game thread. ----
@@ -210,6 +212,7 @@ namespace OGSM
         return *reinterpret_cast<const volatile uint8_t*>(bar.shownFlag) ? Bar::Shown : Bar::Refused;
     }
 
+    Sites::BodyFound sites_body;
     Sites::PaceFound pace;
     bool pace_found = false;
     using SetFloatFn = void(__fastcall*)(void*, const void*, float);
@@ -249,6 +252,105 @@ namespace OGSM
             if (!sites.allowOrders) return;
             At<uint8_t>(c, sites.offRemoveAfter) = 0;
             reinterpret_cast<void(__fastcall*)(void*, uint8_t)>(sites.allowOrders)(nullptr, 1);
+        }
+        // ---- The summon's body around its cut-scene (Sites::BodyPatterns). ----
+        // A summon can be two characters: Odin sits on Sleipnir, the one the controller has. His capsule and his mesh each
+        // have an offset; in the saddle both are 0. The cut-scene leaves the capsule 2.2 m up and the mesh as far down, and
+        // the game may later set either one by itself: then he hovers over the horse, or sinks into it. So the sum of the two
+        // is noted on arrival, and kept.
+        struct Rider
+        {
+            ObjectRef actor, root, mesh;
+            const float* rootAt = nullptr;   // RelativeLocation of each
+            const float* meshAt = nullptr;
+            float sum[3]{};
+        };
+        struct Body
+        {
+            void* ctrl = nullptr;
+            uint64_t id = 0;
+            std::vector<Rider> riders;
+        };
+        Body body;                   // of the summon that arrived last: one is out at a time
+
+        void* Pawn(void* c)
+        {
+            alignas(16) uint8_t p[64]{};
+            return Invoke(c, STR("/Script/Engine.Controller:K2_GetPawn"), get_pawn, p) ? *reinterpret_cast<void**>(p) : nullptr;
+        }
+        static RC::Unreal::UObject* Part(void* object, const wchar_t* name)
+        {
+            auto** v = object ? static_cast<RC::Unreal::UObject*>(object)->GetValuePtrByPropertyNameInChain<RC::Unreal::UObject*>(name) : nullptr;
+            return v ? *v : nullptr;
+        }
+        // On arrival: who sits on the summon, and where.
+        void NoteBody(void* c)
+        {
+            body = Body{};
+            void* pawn = Pawn(c);
+            RC::Unreal::UObject* mesh = Part(pawn, STR("Mesh"));
+            if (!mesh) return;
+            body.ctrl = c;
+            body.id = Id(c);
+            struct List { RC::Unreal::UObject** at; int32_t count, max; };
+            const List* on = mesh->GetValuePtrByPropertyNameInChain<List>(STR("AttachChildren"));
+            for (int32_t i = 0; on && on->at && i < on->count && i < 64; ++i) {
+                RC::Unreal::UObject* child = on->at[i];
+                RC::Unreal::UObject* owner = child ? child->GetOuterPrivate() : nullptr;
+                if (!owner || owner == pawn || Part(owner, STR("RootComponent")) != child) continue;
+                RC::Unreal::UObject* own = Part(owner, STR("Mesh"));   // a character, not a weapon or an effect
+                if (!own || !Part(owner, STR("CharacterMovement"))) continue;
+                Rider rider;
+                rider.rootAt = child->GetValuePtrByPropertyNameInChain<float>(STR("RelativeLocation"));
+                rider.meshAt = own->GetValuePtrByPropertyNameInChain<float>(STR("RelativeLocation"));
+                if (!rider.rootAt || !rider.meshAt) continue;
+                rider.actor.Set(owner);
+                rider.root.Set(child);
+                rider.mesh.Set(own);
+                for (int k = 0; k < 3; ++k) rider.sum[k] = rider.rootAt[k] + rider.meshAt[k];
+                body.riders.push_back(rider);
+            }
+        }
+        // After the cut-scene: the game's own reverse of what it did to the summon, and the riders back in their seats.
+        void WakeBody(void* c)
+        {
+            void* pawn = Pawn(c);
+            if (!pawn) return;
+            if (sites_body.putAway) {
+                const auto wake = [&](void* character, bool summon) {
+                    reinterpret_cast<void(__fastcall*)(void*, uint8_t, uint8_t)>(sites_body.putAway)(character, 0, 0);
+                    if (!summon) return;   // only the summon itself was asked to fly
+                    uint8_t* part = static_cast<uint8_t*>(character) + sites_body.offMover;
+                    const uintptr_t get = *reinterpret_cast<uintptr_t*>(*reinterpret_cast<uintptr_t*>(part) + sites_body.slotMover);
+                    void* mover = reinterpret_cast<void*(__fastcall*)(void*)>(get)(part);
+                    if (!mover) return;
+                    reinterpret_cast<void(__fastcall*)(void*, uint8_t, uint8_t)>(sites_body.release)(mover, 0, 0);
+                    reinterpret_cast<void(__fastcall*)(void*, uint8_t)>(sites_body.unset)(mover, 0);
+                };
+                wake(pawn, true);
+                if (body.ctrl == c && body.id == Id(c))
+                    for (const Rider& r : body.riders)
+                        if (void* rider = r.actor.Get()) wake(rider, false);
+            }
+        }
+        // Every frame after the cut-scene, for a summon with a rider: back in the saddle if the two offsets no longer add up.
+        void KeepSeats(void* c)
+        {
+            if (body.ctrl != c || body.riders.empty()) return;
+            for (const Rider& r : body.riders) {
+                void* root = r.root.Get();
+                if (!root || !r.mesh.Get()) continue;
+                alignas(16) uint8_t p[512]{};   // K2_SetRelativeLocation's parameters: the place, no sweep, a hit result
+                float* to = reinterpret_cast<float*>(p);
+                float off = 0;
+                for (int k = 0; k < 3; ++k) {
+                    to[k] = r.sum[k] - r.meshAt[k];
+                    off = std::fmax(off, std::fabs(to[k] - r.rootAt[k]));
+                }
+                if (off < 1.f) continue;
+                Invoke(root, STR("/Script/Engine.SceneComponent:K2_SetRelativeLocation"), set_relative, p);
+                if (want_trace) LogF("%p: its rider was %.1f m out of the saddle; put back", c, off / 100.f);
+            }
         }
         void RequestReturn(void* c) { reinterpret_cast<VoidFn>(sites.requestReturn)(c); }
         void Show(void* c) { Call(c, STR("/Script/EndGame.EndBattleAISummonBaseController:SetAppear"), true, set_appear); }
@@ -332,6 +434,7 @@ namespace OGSM
         RC::Unreal::UFunction* get_feet = nullptr;
         RC::Unreal::UFunction* set_feet = nullptr;
         RC::Unreal::UFunction* get_pawn = nullptr;
+        RC::Unreal::UFunction* set_relative = nullptr;
         RC::Unreal::UFunction* recently_rendered = nullptr;
         RC::Unreal::UFunction* get_location = nullptr;
         // The functions above, looked up when the game starts: a lookup walks the game's object table (25 to 50 ms), which
@@ -344,6 +447,7 @@ namespace OGSM
                 {STR("/Script/EndGame.EndAIControllerBluePrintBase:GetCharacterFeetLocation"), &get_feet},
                 {STR("/Script/EndGame.EndAIControllerBluePrintBase:SetCharacterLocation"), &set_feet},
                 {STR("/Script/Engine.Controller:K2_GetPawn"), &get_pawn},
+                {STR("/Script/Engine.SceneComponent:K2_SetRelativeLocation"), &set_relative},
                 {STR("/Script/Engine.Actor:WasRecentlyRendered"), &recently_rendered},
                 {STR("/Script/Engine.Actor:K2_GetActorLocation"), &get_location}};
             int found = 0;
@@ -604,7 +708,8 @@ namespace OGSM
     // The MP field of every summon's command row. Again every second: the game may load the table anew.
     void KeepMp()
     {
-        const bool on = want_mp && mp_ready;
+        const MpCost mode = want_mp;
+        const bool on = mode != MpCost::Off && mp_ready;
         int ours = 0, others = 0;
         for (int i = 0; i < SummonMpCount; ++i) {
             if (!mp_names[i]) mp_names[i] = GameName(SummonMps[i].row);
@@ -613,16 +718,16 @@ namespace OGSM
             if (!row) continue;
             const int64_t now = ReadU32(row + command.mp);
             if (now < 0) continue;
-            const int32_t value = mp_fields[i].Value(int32_t(now), SummonMps[i].cost, on);
+            const int32_t value = mp_fields[i].Value(int32_t(now), SummonMps[i].Cost(mode), on);
             if (value != int32_t(now) && !Put(row + command.mp, value)) continue;
             if (on && mp_fields[i].original == 0) ++ours;
             else if (mp_fields[i].original != 0) ++others;
         }
-        const int state = on ? ours * 100 + others : 0;
+        const int state = on ? int(mode) * 10000 + ours * 100 + others : 0;
         if (state == mp_logged) return;
         mp_logged = state;
         if (!on) LogF("MP cost: off; the summons cost no MP");
-        else LogF("MP cost: set for %d of %d summons (%d have a cost of the game's or another mod's)", ours, SummonMpCount, others);
+        else LogF("MP cost: %s; set for %d of %d summons (%d have a cost of the game's or another mod's)", MpCostName(mode), ours, SummonMpCount, others);
     }
 
     // The game's "Yes" in the player's language (EndMenuAPI's GetString: a string in, a string out).
@@ -898,7 +1003,7 @@ namespace OGSM
     // while a row is drawn.
     bool AndMp(bool atb, void* menu, uint64_t name)
     {
-        if (!want_mp || !mp_ready) return atb;
+        if (want_mp == MpCost::Off || !mp_ready) return atb;
         Timed timed;
         RowRef row;
         reinterpret_cast<FindRowFn>(command.findRow)(&row, name);
@@ -924,7 +1029,7 @@ namespace OGSM
         {
             Timed timed;
             const int64_t paid = battle ? ReadU32(uintptr_t(battle) + command.paidMp) : 0;
-            if (paid > 0 && row && row->row && want_mp) {
+            if (paid > 0 && row && row->row && want_mp != MpCost::Off) {
                 int at = -1;
                 for (int i = 0; i < SummonMpCount && at < 0; ++i)
                     if (mp_names[i] && FindRow(mp_names[i]) == row->row) at = i;
@@ -1414,6 +1519,9 @@ namespace OGSM
             hook(hook_manager, fight.tick, "40 53 B8 30 00 00 00", 7, reinterpret_cast<void*>(&ManagerTickHook),
                  reinterpret_cast<void**>(&orig_manager_tick), tick);
             why = tick;
+            const std::string body_why = sites.tick ? Sites::ResolveBody(base, sites_body) : "the summon hooks are off";
+            if (body_why.empty()) LogLine("found: " + Sites::DescribeBody(base, sites_body));
+            else { sites_body = {}; LogLine("summons walk after a cut-scene ultimate off: " + body_why); }
             std::string own = sites.tick && sites.removeNow ? "" : "not found as expected";
             hook(hook_remove_now, sites.removeNow, "48 89 5C 24 08", 5, reinterpret_cast<void*>(&RemoveNowHook),
                  reinterpret_cast<void**>(&orig_remove_now), own);
@@ -1523,7 +1631,7 @@ namespace OGSM
         Mod()
         {
             ModName = STR("OGSummoningMechanics");
-            ModVersion = STR("1.0.1");
+            ModVersion = STR("1.1.0");
             ModAuthors = STR("CaitGPT");
             ModDescription = STR("Summons work more as in the 1997 game: ultimate on arrival, MP cost, and more");
             InitializeCriticalSection(&lock);
