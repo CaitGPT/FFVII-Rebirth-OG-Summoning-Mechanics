@@ -7,8 +7,8 @@
 //   when the game is about to take the summon away afterwards, the mod puts it back to fighting with the time it
 //   arrived with, and has the game show the HUD summon bar again (the game hides it when an ultimate starts); when
 //   that time runs out, the mod sends it away the way RequestReturnSummon does, with no second ultimate.
-// The game's own checks decide whether the ultimate can play yet. If it is held longer than Settings::maxWait, the
-// summon fights first and keeps its ultimate for the end, as in the unmodded game.
+// The game's own checks decide whether the ultimate can play yet. Until then the summon
+// fights, with its bar running. If they never allow it, the ultimate comes at the end, as in the unmodded game.
 //
 // G is the game adapter: the real one reads the controller's memory (dllmain.cpp), the test one simulates it
 // (tests/logic_test.cpp). Everything here runs inside the game's own calls, on the thread that ticks the summon.
@@ -46,7 +46,7 @@ namespace OGSM
     enum class Phase : uint8_t
     {
         Vanilla,    // left to the game
-        Forcing,    // arrived: time held at 0 until the game starts the ultimate
+        Forcing,    // arrived: the ultimate is tried every frame until the game starts it
         Ultimate,   // the ultimate is playing; put back to fighting when it ends
         After,      // fighting after its ultimate; leaves when the time runs out
         OneShot,    // AfterUltimate=Leave: the game takes it away after the ultimate
@@ -149,7 +149,6 @@ namespace OGSM
         bool breakLimit = false;      // a summon's hits can go past 9,999
         bool enabled = true;          // ultimate on arrival
         bool stay = true;             // after the ultimate: stay and fight (true), or leave at once (OG one-shot)
-        float maxWait = 10.f;         // seconds the game may hold the arrival ultimate before it is kept for the end
         uint8_t restoreBehavior = Behavior::BattleLoop;
         bool restoreShow = true;      // call SetAppear(true) when putting the summon back: the cut-scene leaves it hidden
         bool restorePlace = true;     // set the summon down where it arrived when its ultimate leaves it in the air
@@ -213,6 +212,7 @@ namespace OGSM
         int seen = 0, drawn = 0;      // Trace looks, and how many found it drawn
         bool scene = false;           // its cut-scene is playing (its ultimate)
         float paced = 0;              // the attack wait AttackPace gave it; 0: the game's
+        float ended = 0;              // seconds its last ultimate has been held, with no time left
     };
 
     template <class G>
@@ -274,8 +274,8 @@ namespace OGSM
             switch (r->phase) {
             case Phase::Forcing: return Force(c, r, dt, orig);
             case Phase::After: return CountDown(c, r, dt, orig, true);
+            case Phase::GaveUp: return LastUltimate(c, r, dt, orig);
             case Phase::Vanilla:
-            case Phase::GaveUp:
                 if (settings.trace) Watch(c, r, dt);
                 return orig(c, dt);
             case Phase::Follower: {
@@ -309,7 +309,8 @@ namespace OGSM
                       g.Reason(c), r ? ", " : "", r ? PhaseName(r->phase) : "");
             if (!r) return;
             r->scene = s1 == State::Start || s1 == State::CutScene;   // a record exists from its first fighting frame
-            if (s1 == State::Fight) KeepPace(c, r);
+            // Not before the arrival ultimate: a summon that attacks all the time keeps it waiting.
+            if (s1 == State::Fight && r->phase != Phase::Forcing) KeepPace(c, r);
             if (s1 != s0 && r->phase == Phase::Ultimate) {
                 // Cut-scene ultimate: 1 -> 2 -> 5 (the game removes the summon next). On-field ultimate: 8, then the
                 // game sends it away (3).
@@ -447,35 +448,61 @@ namespace OGSM
             return r;
         }
 
+        static constexpr float Quiet = 2.f;
         template <class Orig>
         bool Force(void* c, Record* r, float dt, Orig&& orig)
         {
-            // Reason 0: a party member is using a command. The summon attacks meanwhile, and while it does the game notes
-            // reason 1 (also with no enemy to fight). With a mod that has the party use commands all the time the two take
-            // turns and a gap can come late, so the mod keeps trying for as long as the summon has.
-            const bool partyBusy = r->waited > 0 && g.Reason(c) <= 1 && r->waited < r->full - 1.f;
-            if (r->waited >= settings.maxWait && !partyBusy) {
-                const float left = r->full - r->waited > 1.f ? r->full - r->waited : 1.f;
-                g.SetTime(c, left);
+            // The game can hold it for a long time: party members using commands (reason 0) and the summon's own attacks (1)
+            // take turns, above all with a mod that has the party use commands all the time, and limit breaks (7) come one
+            // after another. So the mod tries for as long as the summon stays.
+            if (r->waited >= r->full - 1.f) {
+                g.SetTime(c, 1.f);
                 r->phase = Phase::GaveUp;
-                g.Log("%p %s: the game held the ultimate for %.1f s (reason %u); it fights first, ultimate at the end",
+                g.Log("%p %s: the game held the ultimate for %.1f s (reason %u), all its stay; at the end, then",
                       c, SummonName(r->type), r->waited, g.Reason(c));
                 return orig(c, dt);
             }
             if (dt > 0) r->waited += dt;
+            // At 0 the summon starts no attack of its own, which would keep the ultimate waiting until it is over; but its
+            // bar is empty and it takes no orders. Most waits are over in a second. After Quiet the time is 0 only while
+            // the game looks at it, and the summon fights.
             g.SetTime(c, 0.f);
             const bool result = orig(c, dt);
             const uint8_t s = g.State(c);
+            if (s == State::Fight && r->waited > Quiet) {
+                g.SetTime(c, r->full - r->waited > 1.f ? r->full - r->waited : 1.f);
+                g.AllowOrders();   // at 0 the game has just refused the party's orders to it
+            }
             if (s != State::Fight) {
                 r->ultimateFrom = s;
                 r->phase = settings.stay ? Phase::Ultimate : Phase::OneShot;
                 g.Log("%p %s: ultimate started (%s) after %.2f s", c, SummonName(r->type),
                       s == State::OnField ? "on the field" : s == State::Start ? "cut-scene" : "state ?", r->waited);
-            } else if (r->waited - r->lastHeldLog >= 1.f) {
+            } else if (r->waited - r->lastHeldLog >= (r->waited < 5.f ? 1.f : 5.f)) {
                 r->lastHeldLog = r->waited;
                 g.Log("%p %s: ultimate held by the game (reason %u)", c, SummonName(r->type), g.Reason(c));
             }
             return result;
+        }
+
+        // The ultimate at the end, the game's way. The game can hold this one too, and the summon then stands there with an
+        // empty bar, and no other can be called. If that goes on, it leaves.
+        static constexpr float LastWait = 15.f;
+        template <class Orig>
+        bool LastUltimate(void* c, Record* r, float dt, Orig&& orig)
+        {
+            if (settings.trace) Watch(c, r, dt);
+            const bool result = orig(c, dt);
+            if (g.State(c) != State::Fight || g.Time(c) > 0 || g.Frozen(c)) {
+                r->ended = 0;
+                return result;
+            }
+            if (dt > 0) r->ended += dt;
+            if (r->ended < LastWait) return result;
+            g.Log("%p %s: the game held its last ultimate for %.0f s (reason %u)", c, SummonName(r->type), r->ended,
+                  g.Reason(c));
+            Leave(c, r, "its time ran out");
+            return false;
         }
 
         // The game counts the time (its pauses, its frozen flag) but never ends it: the mod ends it, and sends the

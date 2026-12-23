@@ -58,7 +58,7 @@ namespace
 
     struct World
     {
-        bool summonerDown = false, partyDown = false, paused = false;
+        bool summonerDown = false, partyDown = false, paused = false, allowed = true;
         uint64_t nowMs = 0;
         std::vector<std::string> log;
     } W;
@@ -91,6 +91,7 @@ namespace
         if (c.behavior != Behavior::AcceptingCommands && !W.paused && !c.frozen) c.time -= dt;
         if (c.time > 0) return c.state == State::Fight;
         c.time = 0;
+        W.allowed = false;   // AllowOrders(false)
         if (c.holdCalls > 0) { --c.holdCalls; c.reason = c.holdReason; return c.state == State::Fight; }
         if (c.behavior != Behavior::Return && !GameSetBehavior(c, Behavior::Return)) return c.state == State::Fight;
         ++c.ultimates;
@@ -154,7 +155,8 @@ namespace
         int shows = 0, puts = 0;
         void Show(void* c) { ++shows; C(c).shownAt = C(c).z; }
         int orders = 0, noted = 0, woken = 0;
-        void TakeOrders(void*) { ++orders; }
+        void TakeOrders(void*) { ++orders; AllowOrders(); }
+        void AllowOrders() { W.allowed = true; }
         void NoteBody(void*) { ++noted; }
         void WakeBody(void*) { ++woken; }
         void KeepSeats(void*) { ++seats; }
@@ -372,12 +374,14 @@ namespace
         Reset();
         Sim s;
         Ctrl c;
-        c.holdCalls = 30 * 15;   // 15 s, more than MaxWaitSeconds=10
-        s.Run(c, 400.f, [](Ctrl& k) { if (k.clock > 12.f) k.holdCalls = 0; });
-        const char* n = "ultimate held past MaxWaitSeconds";
+        c.holdCalls = 30 * 64;   // longer than its stay
+        int orderless = 0;
+        s.Run(c, 400.f, [&](Ctrl& k) { if (k.ultimates == 0 && k.clock > 2.1f && k.clock < 58.f && !W.allowed) ++orderless; });
+        const char* n = "ultimate held for long";
         Check(c.ultimates == 1, n, "one ultimate");
+        Check(orderless == 0, n, "it takes orders until its last ultimate");
         Check(c.firstUltimateAt > 55.f, n, "kept for the end", F("at %.2f", c.firstUltimateAt).c_str());
-        Check(Near(c.fought, 60.f, 0.3f), n, "about its whole time in the fight", F("%.2f", c.fought).c_str());
+        Check(Near(c.fought, 64.f, 2.f), n, "about its whole time in the fight", F("%.2f", c.fought).c_str());
         Check(c.removedByUltimate, n, "removed by its ultimate, as the game does");
         Check(s.g.barAsks == 0, n, "the HUD summon bar is left to the game");
         {
@@ -407,6 +411,41 @@ namespace
             d.holdReason = 0;
             s2.Run(d);
             Check(d.ultimates == 1 && d.removedByUltimate, n, "a party busy all its stay: the ultimate at the end, the game's way");
+        }
+        {
+            Reset();
+            Sim s2;
+            Ctrl d;
+            d.holdCalls = 30 * 20;   // limit breaks one after another
+            d.holdReason = 7;
+            s2.Run(d);
+            Check(d.ultimates == 1 && Near(d.firstUltimateAt, 20.f, 1.f), n, "special moves: when they are over", F("at %.2f", d.firstUltimateAt).c_str());
+            Check(Near(d.foughtAfterUltimate, 60.f, 0.3f) && d.departed, n, "special moves: then its full time");
+        }
+        {
+            Reset();
+            Sim s2;
+            Ctrl d;
+            d.holdCalls = 30 * 40;
+            d.holdReason = 7;
+            float at10 = -1.f, at30 = -1.f;
+            int refused = 0;
+            s2.Run(d, 400.f, [&](Ctrl& k) {
+                if (at10 < 0 && k.clock > 10.f) at10 = k.time;
+                if (at30 < 0 && k.clock > 30.f) at30 = k.time;
+                if (k.state == State::Fight && k.ultimates == 0 && k.clock > 2.1f && !W.allowed) ++refused;
+            });
+            Check(refused == 0, n, "it takes orders while the ultimate is held");
+            Check(Near(at10, 50.f, 0.3f) && Near(at30, 30.f, 0.3f), n, "the bar runs while the ultimate is held", F("%.2f at 10 s", at10).c_str());
+        }
+        {
+            Reset();
+            Sim s2;
+            Ctrl d;
+            d.holdCalls = 1 << 30;   // for ever
+            d.holdReason = 7;
+            s2.Run(d);
+            Check(d.ultimates == 0 && d.departed && Near(d.fought, 75.f, 1.5f), n, "held for ever: it leaves", F("after %.2f", d.fought).c_str());
         }
     }
 
@@ -1619,14 +1658,14 @@ namespace
         ParseSettings("[Summons]\r\nEnabled = 0 ; off\r\nAfterUltimate=leave\nMaxWaitSeconds=4.5\n# c\nRestoreBehavior=5\n"
                       "RestoreShow=no\nRestorePlace=off\nRestoreBar=0\nTrace=false\nLog=0\nBogus=1\nMaxWaitSeconds=abc\n",
                       s, notes);
-        Check(!s.enabled && !s.stay && s.maxWait == 4.5f && s.restoreBehavior == 5 && !s.restoreShow && !s.restorePlace &&
+        Check(!s.enabled && !s.stay && s.restoreBehavior == 5 && !s.restoreShow && !s.restorePlace &&
                   !s.restoreBar && !s.trace && !s.log, n, "values read");
-        Check(notes.find("Bogus=1") != std::string::npos && notes.find("MaxWaitSeconds=abc") != std::string::npos, n,
+        Check(notes.find("Bogus=1") != std::string::npos && notes.find("MaxWaitSeconds") == std::string::npos, n,
               "bad lines named", notes.c_str());
         Settings d;
         std::string none;
         ParseSettings("", d, none);
-        Check(d.enabled && d.stay && d.maxWait == 10.f && d.restoreBehavior == Behavior::BattleLoop && d.restoreBar && none.empty(), n, "defaults kept");
+        Check(d.enabled && d.stay && d.restoreBehavior == Behavior::BattleLoop && d.restoreBar && none.empty(), n, "defaults kept");
         Check(d.gauge == Gauge::Normal && d.faster == 3.f, n, "the gauge keeps the game's pace by default");
 
         Check(d.anySlot, n, "summon materia in any slot by default");

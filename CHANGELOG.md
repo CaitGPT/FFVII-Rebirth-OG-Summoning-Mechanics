@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.3
+
+- A summon that has to wait for its ultimate for more than 2 seconds fights in the meantime, takes orders, and its bar runs. Until now
+  it stood still with an empty bar. Reported by lidaion143, with REBIRTH AI.
+- It tries for as long as it stays, and does its ultimate as soon as the game allows it. The setting MaxWaitSeconds is gone.
+- If the game never lets the ultimate start, the summon leaves 15 seconds after its time has run out. Until now it stayed, and no
+  other summon could be called.
+- Summon Attack Pace starts to count after the ultimate.
+
 ## 1.1.2
 
 - A summon keeps trying to do its ultimate while the party is busy with commands, for as long as it stays, not for 10

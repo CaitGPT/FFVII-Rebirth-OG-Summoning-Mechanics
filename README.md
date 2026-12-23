@@ -96,7 +96,6 @@ menu: Options, Mods, OG Summoning Mechanics. Without it, edit `OGSummoningMechan
 | Summon Gauge Speed | `FasterMultiplier` | `3` | For `Faster`: 2 to 10 in the menu, 1 to 100 in the file |
 | Summon Attack Pace | `AttackPace` | `Normal` | How long a summon waits between the attacks it does by itself (5 or 8 seconds). `Fast`: half as long. `Fastest`: a tenth, about 40% more hits in our test |
 | Damage Past 9,999 | `BreakDamageLimit` | `0` | `1`: a summon's hits can do up to 99,999 |
-| (file only) | `MaxWaitSeconds` | `10` | How long the game may hold the arrival ultimate before the summon fights first |
 
 The `[Debug]` settings are for testing: a log of what the mod did (`OGSummoningMechanics.log` in
 `End\Binaries\Win64\ue4ss\Mods\OGSummoningMechanics\`), how a summon is

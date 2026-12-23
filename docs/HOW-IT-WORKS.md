@@ -43,10 +43,13 @@ each summon the mod keeps a record, keyed by the controller's address and its ob
 object built later at the same address is a new summon.
 
 1. **Arrival.** On the first "time up" call the mod notes the time the summon arrived with, then sets the time to 0
-   before each call, so the game's own code starts the ultimate as soon as its checks allow. If they hold it for more
-   than `MaxWaitSeconds`, the mod gives the summon its time back, less the wait, and leaves it to the game: it fights
-   first and ends with its ultimate. The limit does not count while the game's reason is a party member using a command
-   (0) or the summon's own attack (1), because the two can take turns for a long time.
+   before each call, so the game's own code starts the ultimate as soon as its checks allow. If they still don't
+   after 2 seconds, the mod sets the time it has left after each call: at 0 the summon stands still with an empty bar,
+   and the game refuses the party's orders to it (so the mod allows them again). Not sooner, because a summon that fights
+   may start an attack, and the ultimate then waits for its end. It tries
+   for as long as the summon stays, because party members' commands (reason 0), the summon's own attacks (1) and special
+   moves such as limit breaks (7) can take turns for a long time. If the game never allows it, the ultimate comes at the
+   end, as in the unmodded game. The game can hold that one too. After 15 seconds of that the mod sends the summon away.
 2. **The ultimate** plays the game's way, cut-scene or on the field.
 3. **Back to fighting.** When the game is about to remove the summon (state 5 after a cut-scene) or send it away (state
    3 after an on-field ultimate), the Tick hook puts it back. A summon can also end an on-field ultimate by removing itself, with a virtual next to
@@ -345,7 +348,7 @@ thread. The cost in the game has not been measured yet.
 `tests/logic_test.cpp` runs the mod's decisions (`native/src/logic.hpp`) against a simulator of the controller, built
 from the code described above: the countdown with its pauses and checks, both ultimate paths, `RequestReturn` and the
 departure, and `SetBattleBehavior`'s rules. Its cases: the unmodded game; cut-scene and on-field summons; the one-shot
-setting; an ultimate held for 3 seconds and for longer than `MaxWaitSeconds`; the summoner knocked out; the game's
+setting; an ultimate held for 3 seconds, for longer, and for ever; the summoner knocked out; the game's
 pauses and the frozen flag; two controllers arriving together, one outliving the other, and with the one-shot setting;
 a story fight's finishing blow; a new object at a reused address; switching the mod off while a summon is out; the
 restore options; the HUD bar (shown once when the summon comes back, asked again while the game says not now and

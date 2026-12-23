@@ -49,7 +49,7 @@
 
 namespace OGSM
 {
-    constexpr const char* Version = "1.1.2";
+    constexpr const char* Version = "1.1.3";
 
     // ---- Log: lines are queued by the game thread and written by a background thread. ----
     std::mutex log_mutex;
@@ -253,7 +253,11 @@ namespace OGSM
         {
             if (!sites.allowOrders) return;
             At<uint8_t>(c, sites.offRemoveAfter) = 0;
-            reinterpret_cast<void(__fastcall*)(void*, uint8_t)>(sites.allowOrders)(nullptr, 1);
+            AllowOrders();
+        }
+        void AllowOrders()
+        {
+            if (sites.allowOrders) reinterpret_cast<void(__fastcall*)(void*, uint8_t)>(sites.allowOrders)(nullptr, 1);
         }
         // ---- The summon's body around its cut-scene (Sites::BodyPatterns). ----
         // A summon can be two characters: Odin sits on Sleipnir, the one the controller has. His capsule and his mesh each
@@ -1643,7 +1647,7 @@ namespace OGSM
         Mod()
         {
             ModName = STR("OGSummoningMechanics");
-            ModVersion = STR("1.1.2");
+            ModVersion = STR("1.1.3");
             ModAuthors = STR("CaitGPT");
             ModDescription = STR("Summons work more as in the 1997 game: ultimate on arrival, MP cost, and more");
             InitializeCriticalSection(&lock);

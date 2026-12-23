@@ -16,6 +16,7 @@ gives a fight against a chosen opponent. The Epic copy also ran our other mods.
 | The next round of a simulator course (Legendary Bout, `COL30_EXTRA_07`) after a summon in the round before (1.1.1): the gauge is full and the summon comes. In 1.1.0 the gauge never started | Pass | Pass |
 | Swapping (1.1.1): the summon that is out leaves at once, the next is called 1.1 to 1.6 seconds after it is chosen | Odin, Gilgamesh, Leviathan, Ifrit | Odin, Gilgamesh, Leviathan, Posh Chocobo, Chocobo & Moogle |
 | Ultimate held on arrival (1.1.2): Barret and Tifa were ordered to use abilities as the summon arrived, and a test build waited 2 seconds before it tried the ultimate. The game then held it for 1.2 seconds, with the limit set to 0.2, and it started in the first gap. The build before gave up | Kujata, Bahamut Arisen | not tried |
+| Ultimate held for longer (1.1.3), with REBIRTH AI in the party's hands and a test build that pretends the game holds it. 1.1.2: an empty bar and a summon that stands still for as long. 1.1.3: 20 seconds, the bar runs, Summon Abilities can be ordered, the ultimate starts when the hold ends, then the full 60 seconds; for ever: it leaves 15 seconds after its time ran out, and another can be called. In play, two limit breaks in a row held it for 7.3 seconds | Ramuh | not tried |
 | Leviathan carries out both its abilities when ordered (two ATB bars) | Pass | not tried |
 | They take orders after the ultimate, and can be dismissed | Pass (1.0.1); swapped with Posh Chocobo only | not tried |
 | The summon is visible and on the ground after its ultimate (the cut-scene leaves some of them up to 33 m in the air) | Pass | Pass |
@@ -53,11 +54,15 @@ won't apply it: "Ifrit Materia can't go in that slot. Nothing was changed."
 - A summoner who is knocked out while the summon is out.
 - Every summon, every party member and every story battle.
 - Other mods that change summons.
-- 1.1.2 together with REBIRTH AI. With 1.1.1 and REBIRTH AI, four of four summons did their ultimate on arrival, so the
-  fault a player reported did not show with that mod itself. We caused it with our own orders.
+- 1.1.2 and 1.1.3 on Epic.
+- A wait of more than 2 seconds with the released 1.1.3 file. The long waits were tested in builds that differ in one thing: they
+  let the summon fight from the first moment of the wait, not after 2 seconds. That could make the wait longer, because an attack
+  has to end first.
 
 ## Faults found, all fixed
 
+- A summon whose ultimate the game held stood still with an empty bar and took no orders (fixed in 1.1.3; reported by a player). With
+  REBIRTH AI, two limit breaks in a row were enough. We had looked at when the ultimate starts, not at the summon while it waits.
 - No summons after the first round of a simulator course (fixed in 1.1.1; reported by a player). We had tested single fights.
 - A swap took 3 to 7 seconds, and the ATB could be spent meanwhile (fixed in 1.1.1; reported by a player).
 - The large summons did not walk after their ultimate (fixed in 1.1.0; reported by a player). Our tests used an enemy that

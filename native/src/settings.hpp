@@ -103,7 +103,7 @@ namespace OGSM
                 else if (l == "leave") s.stay = false;
                 else ok = false;
             }
-            else if (key == "maxwaitseconds") { ok = ParseNumber(value, 0, 120, d); if (ok) s.maxWait = float(d); }
+            else if (key == "maxwaitseconds") {}   // before 1.1.3
             else if (key == "restorebehavior") { ok = ParseNumber(value, 0, 9, d) && d == int(d); if (ok) s.restoreBehavior = uint8_t(d); }
             else if (key == "restoreshow") ok = ParseBool(value, s.restoreShow);
             else if (key == "restoreplace") ok = ParseBool(value, s.restorePlace);
@@ -119,11 +119,11 @@ namespace OGSM
     {
         char b[500];
         std::snprintf(b, sizeof(b), "SummonsInAnySlot=%d SummonFreely=%d SummonGauge=%s FasterMultiplier=%g NoStagger=%d SeveralSummons=%d MPCost=%s "
-                                    "Enabled=%d AfterUltimate=%s MaxWaitSeconds=%.1f DismissCommand=%d AttackPace=%s "
+                                    "Enabled=%d AfterUltimate=%s DismissCommand=%d AttackPace=%s "
                                     "BreakDamageLimit=%d RestoreBehavior=%u RestoreShow=%d RestorePlace=%d RestoreBar=%d "
                                     "Trace=%d Log=%d",
                       s.anySlot, s.freely, GaugeName(s.gauge), s.faster, s.noStagger, s.several, MpCostName(s.mpCost), s.enabled,
-                      s.stay ? "Stay" : "Leave", s.maxWait, s.dismiss, PaceName(s.pace), s.breakLimit,
+                      s.stay ? "Stay" : "Leave", s.dismiss, PaceName(s.pace), s.breakLimit,
                       s.restoreBehavior, s.restoreShow, s.restorePlace, s.restoreBar, s.trace, s.log);
         return b;
     }
