@@ -450,7 +450,11 @@ namespace OGSM
         template <class Orig>
         bool Force(void* c, Record* r, float dt, Orig&& orig)
         {
-            if (r->waited >= settings.maxWait) {
+            // Reason 0: a party member is using a command. The summon attacks meanwhile, and while it does the game notes
+            // reason 1 (also with no enemy to fight). With a mod that has the party use commands all the time the two take
+            // turns and a gap can come late, so the mod keeps trying for as long as the summon has.
+            const bool partyBusy = r->waited > 0 && g.Reason(c) <= 1 && r->waited < r->full - 1.f;
+            if (r->waited >= settings.maxWait && !partyBusy) {
                 const float left = r->full - r->waited > 1.f ? r->full - r->waited : 1.f;
                 g.SetTime(c, left);
                 r->phase = Phase::GaveUp;

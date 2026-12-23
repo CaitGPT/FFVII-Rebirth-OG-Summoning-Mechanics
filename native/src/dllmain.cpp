@@ -49,7 +49,7 @@
 
 namespace OGSM
 {
-    constexpr const char* Version = "1.1.1";
+    constexpr const char* Version = "1.1.2";
 
     // ---- Log: lines are queued by the game thread and written by a background thread. ----
     std::mutex log_mutex;
@@ -1643,7 +1643,7 @@ namespace OGSM
         Mod()
         {
             ModName = STR("OGSummoningMechanics");
-            ModVersion = STR("1.1.1");
+            ModVersion = STR("1.1.2");
             ModAuthors = STR("CaitGPT");
             ModDescription = STR("Summons work more as in the 1997 game: ultimate on arrival, MP cost, and more");
             InitializeCriticalSection(&lock);

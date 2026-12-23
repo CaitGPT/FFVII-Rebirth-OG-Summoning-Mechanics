@@ -68,7 +68,8 @@ away before its time is up.
 - What each ultimate does, and the summon's own abilities and their ATB cost.
 - The game's own pauses in a summon's countdown.
 - If the game holds the ultimate on arrival for more than 10 seconds, the summon fights first and keeps its ultimate
-  for the end, as without the mod.
+  for the end, as without the mod. While the party is using commands, the mod keeps trying for as long as the summon
+  stays.
 - If the summoner is knocked out, the summon leaves. Without the mod it would perform its ultimate first; with the mod
   it already has.
 - If a story fight asks a summon for a finishing blow, the game's ultimate plays.

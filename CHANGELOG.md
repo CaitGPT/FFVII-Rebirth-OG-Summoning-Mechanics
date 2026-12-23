@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+- A summon keeps trying to do its ultimate while the party is busy with commands, for as long as it stays, not for 10
+  seconds. This should fix summons that skip their ultimate with REBIRTH AI, which has the party use commands by
+  itself. Reported by lidaion143.
+
 ## 1.1.1
 
 - In the Combat Simulator, summons can be called again in the next rounds of a course, such as a Legendary Bout, with

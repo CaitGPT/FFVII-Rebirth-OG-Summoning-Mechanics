@@ -37,7 +37,7 @@ namespace
         uint8_t state = 0, prev = 0, behavior = Behavior::Appear;
         float time = 60;
         bool frozen = false, ultBegun = false, cutscene = true;
-        uint32_t reason = 0;
+        uint32_t reason = 0, holdReason = 3;   // 0: a party member is using a command
         uint8_t type = 0;
         uint64_t id = 1;
         int holdCalls = 0;          // the game holds the ultimate for this many TimeUp calls
@@ -91,7 +91,7 @@ namespace
         if (c.behavior != Behavior::AcceptingCommands && !W.paused && !c.frozen) c.time -= dt;
         if (c.time > 0) return c.state == State::Fight;
         c.time = 0;
-        if (c.holdCalls > 0) { --c.holdCalls; c.reason = 3; return c.state == State::Fight; }
+        if (c.holdCalls > 0) { --c.holdCalls; c.reason = c.holdReason; return c.state == State::Fight; }
         if (c.behavior != Behavior::Return && !GameSetBehavior(c, Behavior::Return)) return c.state == State::Fight;
         ++c.ultimates;
         if (c.firstUltimateAt < 0) c.firstUltimateAt = c.clock;
@@ -380,6 +380,34 @@ namespace
         Check(Near(c.fought, 60.f, 0.3f), n, "about its whole time in the fight", F("%.2f", c.fought).c_str());
         Check(c.removedByUltimate, n, "removed by its ultimate, as the game does");
         Check(s.g.barAsks == 0, n, "the HUD summon bar is left to the game");
+        {
+            Reset();
+            Sim s2;
+            Ctrl d;
+            d.holdCalls = 30 * 25;   // 25 s, for a party that keeps using commands
+            d.holdReason = 0;
+            s2.Run(d);
+            Check(d.ultimates == 1 && Near(d.firstUltimateAt, 25.f, 1.f), n, "a busy party: in the first gap", F("at %.2f", d.firstUltimateAt).c_str());
+            Check(Near(d.foughtAfterUltimate, 60.f, 0.3f) && d.departed, n, "a busy party: then its full time");
+        }
+        {
+            Reset();
+            Sim s2;
+            Ctrl d;
+            d.holdCalls = 30 * 25;   // its own attacks between the party's commands, as seen in the game
+            d.holdReason = 1;
+            s2.Run(d);
+            Check(d.ultimates == 1 && Near(d.firstUltimateAt, 25.f, 1.f), n, "busy with its own attack: in the first gap", F("at %.2f", d.firstUltimateAt).c_str());
+        }
+        {
+            Reset();
+            Sim s2;
+            Ctrl d;
+            d.holdCalls = 30 * 70;   // longer than its stay
+            d.holdReason = 0;
+            s2.Run(d);
+            Check(d.ultimates == 1 && d.removedByUltimate, n, "a party busy all its stay: the ultimate at the end, the game's way");
+        }
     }
 
     void SummonerDown()

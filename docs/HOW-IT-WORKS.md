@@ -45,7 +45,8 @@ object built later at the same address is a new summon.
 1. **Arrival.** On the first "time up" call the mod notes the time the summon arrived with, then sets the time to 0
    before each call, so the game's own code starts the ultimate as soon as its checks allow. If they hold it for more
    than `MaxWaitSeconds`, the mod gives the summon its time back, less the wait, and leaves it to the game: it fights
-   first and ends with its ultimate.
+   first and ends with its ultimate. The limit does not count while the game's reason is a party member using a command
+   (0) or the summon's own attack (1), because the two can take turns for a long time.
 2. **The ultimate** plays the game's way, cut-scene or on the field.
 3. **Back to fighting.** When the game is about to remove the summon (state 5 after a cut-scene) or send it away (state
    3 after an on-field ultimate), the Tick hook puts it back. A summon can also end an on-field ultimate by removing itself, with a virtual next to

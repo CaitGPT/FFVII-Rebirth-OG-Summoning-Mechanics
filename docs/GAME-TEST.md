@@ -5,7 +5,7 @@ passed only when the screen showed the result. The mod's log and the game's own 
 compared with it. The Steam copy ran only this mod, the harness's reader, our UE4SS fix, reLink and Simulator Upgrade, whose Custom Training
 gives a fight against a chosen opponent. The Epic copy also ran our other mods.
 
-## Results (2026-12-20 to 22)
+## Results (2026-12-20 to 23)
 
 | What | Steam | Epic |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ gives a fight against a chosen opponent. The Epic copy also ran our other mods.
 | `MPCost=1997 costs` (1.1.0) with Original-style MP Values and Spell Costs: shown, paid once and kept, grey when too dear, switched during a fight | Pass | not tried |
 | The next round of a simulator course (Legendary Bout, `COL30_EXTRA_07`) after a summon in the round before (1.1.1): the gauge is full and the summon comes. In 1.1.0 the gauge never started | Pass | Pass |
 | Swapping (1.1.1): the summon that is out leaves at once, the next is called 1.1 to 1.6 seconds after it is chosen | Odin, Gilgamesh, Leviathan, Ifrit | Odin, Gilgamesh, Leviathan, Posh Chocobo, Chocobo & Moogle |
+| Ultimate held on arrival (1.1.2): Barret and Tifa were ordered to use abilities as the summon arrived, and a test build waited 2 seconds before it tried the ultimate. The game then held it for 1.2 seconds, with the limit set to 0.2, and it started in the first gap. The build before gave up | Kujata, Bahamut Arisen | not tried |
 | Leviathan carries out both its abilities when ordered (two ATB bars) | Pass | not tried |
 | They take orders after the ultimate, and can be dismissed | Pass (1.0.1); swapped with Posh Chocobo only | not tried |
 | The summon is visible and on the ground after its ultimate (the cut-scene leaves some of them up to 33 m in the air) | Pass | Pass |
@@ -52,6 +53,8 @@ won't apply it: "Ifrit Materia can't go in that slot. Nothing was changed."
 - A summoner who is knocked out while the summon is out.
 - Every summon, every party member and every story battle.
 - Other mods that change summons.
+- 1.1.2 together with REBIRTH AI. With 1.1.1 and REBIRTH AI, four of four summons did their ultimate on arrival, so the
+  fault a player reported did not show with that mod itself. We caused it with our own orders.
 
 ## Faults found, all fixed
 
