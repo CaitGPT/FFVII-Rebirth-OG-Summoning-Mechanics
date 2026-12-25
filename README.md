@@ -12,6 +12,8 @@ versions 1.005. [docs/GAME-TEST.md](docs/GAME-TEST.md) has what was tested and w
 
 Download: [Nexus Mods](https://www.nexusmods.com/finalfantasy7rebirth/mods/2646) or the [releases](https://github.com/CaitGPT/FFVII-Rebirth-OG-Summoning-Mechanics/releases).
 
+The same mod for FINAL FANTASY VII REMAKE: [OG Summoning Mechanics for Remake](https://www.nexusmods.com/finalfantasy7remake/mods/2330).
+
 ## What it changes
 
 | Summons | Without the mod | With the mod |
