@@ -69,9 +69,8 @@ away before its time is up.
 - When you can summon, how often a summon attacks and how much damage it does, unless you change those settings.
 - What each ultimate does, and the summon's own abilities and their ATB cost.
 - The game's own pauses in a summon's countdown.
-- If the game holds the ultimate on arrival for more than 10 seconds, the summon fights first and keeps its ultimate
-  for the end, as without the mod. While the party is using commands, the mod keeps trying for as long as the summon
-  stays.
+- If the game holds the ultimate on arrival for more than 2 seconds, the summon fights in the meantime and does its
+  ultimate as soon as the game allows it.
 - If the summoner is knocked out, the summon leaves. Without the mod it would perform its ultimate first; with the mod
   it already has.
 - If a story fight asks a summon for a finishing blow, the game's ultimate plays.
@@ -100,17 +99,16 @@ menu: Options, Mods, OG Summoning Mechanics. Without it, edit `OGSummoningMechan
 | Damage Past 9,999 | `BreakDamageLimit` | `0` | `1`: a summon's hits can do up to 99,999 |
 
 The `[Debug]` settings are for testing: a log of what the mod did (`OGSummoningMechanics.log` in
-`End\Binaries\Win64\ue4ss\Mods\OGSummoningMechanics\`), how a summon is
+`End\Mods\OGSummoningMechanics\`), how a summon is
 put back to fighting after its ultimate, and whether the HUD's summon bar is shown again then (`RestoreBar=1`).
 
 ## Install
 
-Copy the `End` folder into `FINAL FANTASY VII REBIRTH\`. It puts the mod in `End\Binaries\Win64\ue4ss\Mods\` (with an
-`enabled.txt`, so `mods.txt` needs no line) and its settings in `End\Mods\`. It needs
-[RE-UE4SS FF7R](https://www.nexusmods.com/finalfantasy7rebirth/mods/267) and, on game version 1.005, our
-[UE4SS fix](https://www.nexusmods.com/finalfantasy7rebirth/mods/2521). reLink is optional.
+Copy the `End` folder into `FINAL FANTASY VII REBIRTH\`. It puts the mod and its settings in
+`End\Mods\OGSummoningMechanics\`, and the small file that starts it, `d3d9.dll`, beside the game's EXE. It needs no UE4SS and
+runs beside it. reLink is optional.
 
-To uninstall, delete the `OGSummoningMechanics` folder in both places.
+To uninstall, see the [guide](docs/GUIDE.md#uninstall).
 
 ## Compatibility
 
@@ -134,10 +132,11 @@ See [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md), which also covers how we found
 
 ## Build
 
-Copy `tools/build-config.example.json` to `tools/build-config.local.json` and set the paths, then:
+The build needs our Rebirth mod base, in `native/modbase` or in `FFVII-Rebirth-Mod-Base` beside this repository. Copy
+`tools/build-config.example.json` to `tools/build-config.local.json` and set the paths, then:
 
 ```powershell
-native\Build.ps1          # build\native\Release\main.dll
+native\Build.ps1          # build\mod\OGSummoningMechanics.mod.dll
 tests\Run-Tests.ps1       # the offline tests
 tools\Make-Kit.ps1        # build\kit\End, ready to copy
 ```

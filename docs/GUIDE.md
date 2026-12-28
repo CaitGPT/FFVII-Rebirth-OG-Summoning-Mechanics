@@ -3,19 +3,21 @@
 ## What you need
 
 - FINAL FANTASY VII REBIRTH on Windows, version 1.005 (Steam or Epic Games).
-- [RE-UE4SS FF7R](https://www.nexusmods.com/finalfantasy7rebirth/mods/267) (UE4SS 3.0.1) in `End\Binaries\Win64\ue4ss\`,
-  with our [UE4SS fix](https://www.nexusmods.com/finalfantasy7rebirth/mods/2521) for 1.005.
+- Nothing else. UE4SS isn't needed; it can stay installed for other mods.
 - [reLink](https://www.nexusmods.com/finalfantasy7rebirth/mods/2635) if you want the settings in the game's menu. The mod
   works without it.
 
 ## Install
 
 1. Close the game.
-2. Extract the zip into your game folder, the one that contains `End`. It adds two folders:
-   - `End\Binaries\Win64\ue4ss\Mods\OGSummoningMechanics`: the mod.
-   - `End\Mods\OGSummoningMechanics`: its settings.
+2. Extract the zip into your game folder, the one that contains `End`. It adds:
+   - `End\Binaries\Win64\d3d9.dll`: the small file that starts our mods. All our mods made this way have the same one, so
+     replace it if you are asked.
+   - `End\Mods\OGSummoningMechanics`: the mod, its settings and its log.
 
-`mods.txt` needs no line.
+Coming from 1.1.3 or older, which ran on UE4SS: extract over it. The first start switches the old version off and asks you to
+start the game once more. The zip has the default settings, so note yours first. After the second start you can delete
+`End\Binaries\Win64\ue4ss\Mods\OGSummoningMechanics`. Left there, it does nothing.
 
 ## In a battle
 
@@ -45,17 +47,21 @@ With reLink: Options, Mods, OG Summoning Mechanics. Without it, edit
 
 For the 1997 game's way of summoning, turn on Summon Freely and set After the Ultimate to Leave.
 
+To switch the whole mod off in reLink's list of mods you need reLink 2.1 or later. It counts from the next start; an older reLink doesn't stop the
+mod.
+
 ## Uninstall
 
 1. If you have summon materia in weapon or armour slots, take them out first. They cause no harm if they stay: the summon can
    still be called and arrives at level 1.
-2. Delete both `OGSummoningMechanics` folders.
+2. Delete `End\Mods\OGSummoningMechanics`. If no other mod in `End\Mods` has a file ending in `.mod.dll`, delete
+   `End\Binaries\Win64\d3d9.dll` too.
 
 ## Troubleshooting
 
-The mod writes `OGSummoningMechanics.log` in `End\Binaries\Win64\ue4ss\Mods\OGSummoningMechanics\`.
+The mod writes `OGSummoningMechanics.log` in `End\Mods\OGSummoningMechanics\`.
 
-- No log: UE4SS is not running. Look for `UE4SS.log` in the `ue4ss` folder, and check the UE4SS fix.
+- No log: the mod wasn't started. Check that `d3d9.dll` is beside `ff7rebirth_.exe`, and look for `RebirthStarter.log` in `End\Mods`.
 - `... off: ...`: the mod did not find a part of the game it needs, so the settings named there have no effect. This is to be
   expected on a game version it doesn't know. Please open an issue with the log.
 - If something else goes wrong, set `Trace=1` under `[Debug]`, do it again, and add the log to your report.
@@ -63,5 +69,5 @@ The mod writes `OGSummoningMechanics.log` in `End\Binaries\Win64\ue4ss\Mods\OGSu
 ## Other mods
 
 The mod replaces no game files. It can be installed with mods that change the summon tables. Materia Loadouts 1.0.3 works
-beside it, but won't apply a loadout with summon materia in a weapon or armour slot. If
-another mod changes the same functions, the one that starts second may switch itself off; the log says so.
+beside it, but won't apply a loadout with summon materia in a weapon or armour slot. It
+shares the game functions it hooks with other mods; an older mod that doesn't may switch itself off when ours was first.

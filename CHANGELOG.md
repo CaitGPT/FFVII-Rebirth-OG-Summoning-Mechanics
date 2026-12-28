@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- Needs no UE4SS any more. A small file of ours beside the game's EXE (`d3d9.dll`, the same in all our mods made this way) starts it.
+  UE4SS can stay installed for other mods.
+- With reLink 2.1 or later, the mod can be switched off in Options > Mods, from the next start on. Without reLink it starts by itself as before.
+- It works beside mods that hook the same game functions, whichever starts first.
+- Everything is in `End\Mods\OGSummoningMechanics` now, the log too. The settings file stays where it was.
+- The game's own loading can get stuck, rarely, on a black screen. The mod repairs that fault on game version 1.005.
+- An installed 1.1.3 or older is switched off at the first start; that once, the game has to be started a second time.
+
 ## 1.1.3
 
 - A summon that has to wait for its ultimate for more than 2 seconds fights in the meantime, takes orders, and its bar runs. Until now

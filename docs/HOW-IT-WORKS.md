@@ -325,12 +325,11 @@ differ only in where some functions are (by 0x10) and the globals.
 
 ## The hooks
 
-`native/src/detour.hpp` writes a 5-byte jump at each function's entry, to a stub within 2 GB that jumps on to the
-hook. The overwritten instructions run from a trampoline: `mov rax, rsp; mov [rax+10h], rbx` for "time up" and
-`mov [rsp+8], rbx` for the Tick and the gauge count, none of which depends on where it runs. The entry bytes are checked before
-anything is written; if they differ, nothing is hooked and the log says so. `tests/detour_test.cpp` hooks copies of
-both entries. The hooks go in when UE4SS reports the engine ready, before any battle, and come out when the mod is
-unloaded.
+Since 1.2.0 the mod runs without UE4SS, on our Rebirth mod base: a small starter (`d3d9.dll`, beside the game's EXE) loads it, and the
+base gives it hooks, objects and script calls. The base's `rb::Hook` writes a jump at each function's entry and chains onto a hook that
+another mod has put there. To keep such hooks from disturbing the search, `native/src/find.hpp` maps a second, clean copy of the EXE from
+disk, finds everything in it, and moves the addresses to the running game. The hooks go in on the first frame, before any battle, and
+stay until the game closes.
 
 The options' nine hooks use the same mechanism. The largest ones to run often are the manager's tick, once a frame (a few
 reads; the enemies are listed only when a gauge is about to be started), and the grey check of the Summon list while it is
@@ -341,7 +340,10 @@ records and a few field reads. The gauge hook runs once per frame while a gauge 
 multiplication and at most a few log lines per fight. Showing the bar is a few calls into the game's own code once
 per summon (up to ten more over 5 seconds if the game says not now). With `Trace`, the mod looks at each summon's pawn
 six times in its stay: three reflected calls each. The settings file is read and the log written on a background
-thread. The cost in the game has not been measured yet.
+thread. The measured cost is in [GAME-TEST.md](GAME-TEST.md).
+
+The game runs the summons' update on a thread of its own, not on the game thread. The base's script calls and name lookups
+do nothing there, so the mod looks up what it needs on the first frame and calls the game's `ProcessEvent` directly.
 
 ## Tests
 
@@ -366,8 +368,8 @@ one, outside a fight, after the last enemy, and the game's other summon mode. Fo
 and still ready five minutes later, ready again after a summon, and the time running out without the setting. For the swap:
 the wait for the first summon to go, one call by the right party member, too little ATB for a while and for good, the
 game's refusal, the fight's end, another summon called by hand, a second choice and a cancelled one.
-`tests/detour_test.cpp` runs twelve hooks on
-one page over every kind of entry the mod hooks.
+`tests/find_test.cpp` runs the search of `find.hpp` on an executable and checks every function the mod hooks: that it is code, that
+its entry can be moved, and that the result is the same when other mods have already hooked the game.
 
 ## Choices and dead ends
 

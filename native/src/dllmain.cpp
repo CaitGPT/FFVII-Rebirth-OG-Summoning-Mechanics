@@ -1,26 +1,23 @@
 // OG Summoning Mechanics: summons do their ultimate as soon as they arrive, then stay and fight for their full time,
 // and leave when it runs out, with no second ultimate.
 //
-// A UE4SS C++ mod for UE4SS 3.0.1 on FINAL FANTASY VII REBIRTH (Steam or Epic 1.005). At start it finds the summon
-// controller's "time up" virtual and its Tick by byte pattern (sites.hpp), checks them, and hooks their entries
-// (detour.hpp). Those hooks run only for summon controllers. It also hooks the summon gauge's count, which runs once a
-// frame while a gauge fills, for the SummonGauge setting, and finds (without hooking) the game's code for the HUD
-// summon bar, to show it again after the arrival ultimate. What it decides is in logic.hpp.
+// Needs no UE4SS: it is built on our Rebirth mod base (rb.h), which starts it, reaches the game's objects and shares hooks with
+// other mods (Steam or Epic 1.005). While the game starts it finds the summon controller's "time up" virtual and its Tick by
+// byte pattern (sites.hpp, find.hpp), checks them, and in the first frame hooks their entries. Those hooks run only for summon
+// controllers. It also hooks the summon gauge's count, which runs once a frame while a gauge fills, for the SummonGauge
+// setting, and finds (without hooking) the game's code for the HUD summon bar, to show it again after the arrival ultimate.
+// What it decides is in logic.hpp.
 //
 // The options (more summons in a fight, no stagger needed, summoning freely with swaps, MP cost, attack pace, damage past
 // 9,999, a Dismiss Summon command) are in options.hpp, with their game code in option_sites.hpp and their hooks below;
 // summon materia in normal slots is in slots.hpp and slot_sites.hpp. MP cost and Dismiss Summon put a number and two texts
 // into the game's command table in memory. No game file is changed, and a save only by where the player puts materia.
 //
-// Settings: OGSummoningMechanics.ini in End\Mods\OGSummoningMechanics (where reLink's menu edits it) or else beside this
-// mod's dlls folder, re-read within two seconds of a change.
-// Log: OGSummoningMechanics.log (one per game session; the previous one is kept as OGSummoningMechanics.prev.log).
+// Settings: OGSummoningMechanics.ini in this mod's folder, End\Mods\OGSummoningMechanics (reLink's menu edits it there),
+// re-read within two seconds of a change. Log: OGSummoningMechanics.log beside it, one per game session.
 #include <Windows.h>
-#include <Mod/CppUserModBase.hpp>
-#include <Unreal/UObjectGlobals.hpp>
-#include <Unreal/UObject.hpp>
-#include <Unreal/UFunction.hpp>
-#include <Unreal/NameTypes.hpp>
+#include <rb.h>
+#include <../src/internal.h>   // engine.process_event_slot, Virtual
 
 #include <atomic>
 #include <chrono>
@@ -31,15 +28,13 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
-#include "detour.hpp"
+#include "find.hpp"
 #include "logic.hpp"
-#include "object_ref.hpp"
 #include "option_sites.hpp"
 #include "options.hpp"
 #include "settings.hpp"
@@ -49,26 +44,17 @@
 
 namespace OGSM
 {
-    constexpr const char* Version = "1.1.3";
+    constexpr const char* Version = "1.2.0";
 
-    // ---- Log: lines are queued by the game thread and written by a background thread. ----
-    std::mutex log_mutex;
-    std::vector<std::string> log_queue;
-    std::filesystem::path mod_dir;
-    size_t log_bytes = 0;
-    bool log_enabled = true;
-
-    void LogLine(std::string line)
+    std::atomic<bool> want_log{true};
+    std::atomic<size_t> log_bytes{0};
+    void LogLine(const std::string& line)   // written by the mod base's own thread
     {
-        SYSTEMTIME t;
-        GetSystemTime(&t);
-        char stamp[24];
-        std::snprintf(stamp, sizeof(stamp), "%02d:%02d:%02d.%03dZ ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
-        std::lock_guard guard(log_mutex);
-        if (!log_enabled || log_bytes > (2u << 20)) return;
+        constexpr size_t Most = 2u << 20;
+        if (!want_log || log_bytes > Most) return;
         log_bytes += line.size() + 15;
-        log_queue.push_back(stamp + line);
-        if (log_bytes > (2u << 20)) log_queue.push_back(std::string(stamp) + "log full; nothing more this session");
+        rb::Log("%s", line.c_str());
+        if (log_bytes > Most) rb::Log("log full; nothing more this session");
     }
 
     void LogF(const char* fmt, ...)
@@ -79,18 +65,6 @@ namespace OGSM
         std::vsnprintf(b, sizeof(b), fmt, a);
         va_end(a);
         LogLine(b);
-    }
-
-    void FlushLog()
-    {
-        std::vector<std::string> lines;
-        {
-            std::lock_guard guard(log_mutex);
-            lines.swap(log_queue);
-        }
-        if (lines.empty()) return;
-        std::ofstream f(mod_dir / "OGSummoningMechanics.log", std::ios::app);
-        for (const auto& l : lines) f << l << "\n";
     }
 
     std::atomic<MpCost> want_mp{MpCost::On};
@@ -219,6 +193,40 @@ namespace OGSM
 
     void(__fastcall* orig_remove_now)(void*) = nullptr;   // the game's own RemoveNow; null until it is hooked
 
+    // One of the game's script functions, called with its parameters as one block of bytes, laid out as the engine has them.
+    // The game runs the summons' update on a thread of its own, not on its main one, and calls script functions there
+    // itself. rb::RunRaw refuses there, as do rb::Get and rb::Describe, so everything they would look up is looked up on the
+    // main thread when the game starts, and the call is made here.
+    class ScriptFunction
+    {
+        const char* path;
+        rb::Object function = nullptr;
+        size_t size = 0;
+        bool told = false;
+
+      public:
+        explicit ScriptFunction(const char* p) : path(p) {}
+        bool Find()
+        {
+            function = rb::Find(rb::Wide(path));
+            const rb::Layout* layout = function ? rb::Describe(function) : nullptr;
+            size = layout ? size_t(layout->size) : 0;
+            if (!layout) { function = nullptr; LogF("not found: %s", path); }
+            return function != nullptr;
+        }
+        template <size_t Room> bool Run(void* object, uint8_t (&params)[Room])
+        {
+            const bool ok = function && object && size <= Room && rb::engine.process_event_slot &&
+                            rb::IsA(static_cast<rb::Object>(object), rb::OuterOf(function));
+            if (ok) rb::Virtual<void (*)(void*, rb::Object, void*)>(object, size_t(rb::engine.process_event_slot) * 8, function, static_cast<void*>(params));
+            else if (!told) {
+                told = true;
+                LogF("not run: %s (function %d, object %d, size %zu)", path, function != nullptr, object != nullptr, size);
+            }
+            return ok;
+        }
+    };
+
     struct Game
     {
         template <class T> static T& At(void* c, uint32_t off) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(c) + off); }
@@ -266,7 +274,7 @@ namespace OGSM
         // is noted on arrival, and kept.
         struct Rider
         {
-            ObjectRef actor, root, mesh;
+            rb::Handle actor, root, mesh;
             const float* rootAt = nullptr;   // RelativeLocation of each
             const float* meshAt = nullptr;
             float sum[3]{};
@@ -282,40 +290,60 @@ namespace OGSM
         void* Pawn(void* c)
         {
             alignas(16) uint8_t p[64]{};
-            return Invoke(c, STR("/Script/Engine.Controller:K2_GetPawn"), get_pawn, p) ? *reinterpret_cast<void**>(p) : nullptr;
+            return get_pawn.Run(c, p) ? *reinterpret_cast<void**>(p) : nullptr;
         }
-        static RC::Unreal::UObject* Part(void* object, const wchar_t* name)
+        // Where the engine keeps the parts of a character, found when the game starts.
+        struct Parts
         {
-            auto** v = object ? static_cast<RC::Unreal::UObject*>(object)->GetValuePtrByPropertyNameInChain<RC::Unreal::UObject*>(name) : nullptr;
-            return v ? *v : nullptr;
-        }
+            rb::Object character = nullptr;   // the class
+            int mesh = 0, movement = 0, root = 0, children = 0, place = 0;
+            bool Find()
+            {
+                character = rb::Find(L"/Script/Engine.Character");
+                const auto at = [](const wchar_t* cls, const char* name, rb::Kind kind) {
+                    const rb::Object found = rb::Find(cls);
+                    const rb::Layout* layout = found ? rb::Describe(found) : nullptr;
+                    const rb::Property* p = layout ? layout->Find(name) : nullptr;
+                    return p && p->kind == kind ? p->offset : 0;
+                };
+                mesh = at(L"/Script/Engine.Character", "Mesh", rb::Kind::Object);
+                movement = at(L"/Script/Engine.Character", "CharacterMovement", rb::Kind::Object);
+                root = at(L"/Script/Engine.Actor", "RootComponent", rb::Kind::Object);
+                children = at(L"/Script/Engine.SceneComponent", "AttachChildren", rb::Kind::Array);
+                place = at(L"/Script/Engine.SceneComponent", "RelativeLocation", rb::Kind::Struct);
+                return Ok();
+            }
+            bool Ok() const { return character && mesh && movement && root && children && place; }
+        };
+        Parts parts;
         // On arrival: who sits on the summon, and where.
         void NoteBody(void* c)
         {
             body = Body{};
-            void* pawn = Pawn(c);
-            RC::Unreal::UObject* mesh = Part(pawn, STR("Mesh"));
+            const rb::Object pawn = static_cast<rb::Object>(Pawn(c));
+            if (!parts.Ok() || !rb::IsA(pawn, parts.character)) return;
+            const rb::Object mesh = At<rb::Object>(pawn, parts.mesh);
             if (!mesh) return;
             body.ctrl = c;
             body.id = Id(c);
-            struct List { RC::Unreal::UObject** at; int32_t count, max; };
-            const List* on = mesh->GetValuePtrByPropertyNameInChain<List>(STR("AttachChildren"));
-            for (int32_t i = 0; on && on->at && i < on->count && i < 64; ++i) {
-                RC::Unreal::UObject* child = on->at[i];
-                RC::Unreal::UObject* owner = child ? child->GetOuterPrivate() : nullptr;
-                if (!owner || owner == pawn || Part(owner, STR("RootComponent")) != child) continue;
-                RC::Unreal::UObject* own = Part(owner, STR("Mesh"));   // a character, not a weapon or an effect
-                if (!own || !Part(owner, STR("CharacterMovement"))) continue;
+            const auto& on = At<rb::List<rb::Object>>(mesh, parts.children);
+            for (int i = 0; i < on.num && i < 64; ++i) {
+                const rb::Object child = on.data[i];
+                const rb::Object owner = child ? rb::OuterOf(child) : nullptr;
+                // a character, not a weapon or an effect
+                if (!owner || owner == pawn || !rb::IsA(owner, parts.character) || At<rb::Object>(owner, parts.root) != child) continue;
+                const rb::Object own = At<rb::Object>(owner, parts.mesh);
+                if (!own || !At<rb::Object>(owner, parts.movement)) continue;
                 Rider rider;
-                rider.rootAt = child->GetValuePtrByPropertyNameInChain<float>(STR("RelativeLocation"));
-                rider.meshAt = own->GetValuePtrByPropertyNameInChain<float>(STR("RelativeLocation"));
-                if (!rider.rootAt || !rider.meshAt) continue;
-                rider.actor.Set(owner);
-                rider.root.Set(child);
-                rider.mesh.Set(own);
+                rider.rootAt = &At<float>(child, parts.place);
+                rider.meshAt = &At<float>(own, parts.place);
+                rider.actor = rb::Handle(owner);
+                rider.root = rb::Handle(child);
+                rider.mesh = rb::Handle(own);
                 for (int k = 0; k < 3; ++k) rider.sum[k] = rider.rootAt[k] + rider.meshAt[k];
                 body.riders.push_back(rider);
             }
+            if (want_trace) LogF("%p: %zu rider(s)", c, body.riders.size());
         }
         // After the cut-scene: the game's own reverse of what it did to the summon, and the riders back in their seats.
         void WakeBody(void* c)
@@ -354,7 +382,7 @@ namespace OGSM
                     off = std::fmax(off, std::fabs(to[k] - r.rootAt[k]));
                 }
                 if (off < 1.f) continue;
-                Invoke(root, STR("/Script/Engine.SceneComponent:K2_SetRelativeLocation"), set_relative, p);
+                set_relative.Run(root, p);
                 if (want_trace) LogF("%p: its rider was %.1f m out of the saddle; put back", c, off / 100.f);
             }
         }
@@ -366,14 +394,18 @@ namespace OGSM
             orig_remove_now(c);
             return true;
         }
-        void Show(void* c) { Call(c, STR("/Script/EndGame.EndBattleAISummonBaseController:SetAppear"), true, set_appear); }
+        void Show(void* c)
+        {
+            alignas(16) uint8_t p[16]{1};
+            set_appear.Run(c, p);
+        }
         // Where the summon's feet are, and putting them somewhere: the two functions of the game's AI controllers for
         // it. Their parameters: a vector of three floats; for the second also a bool (move as a teleport).
         Place Feet(void* c)
         {
             Place at;
             alignas(16) uint8_t p[32]{};
-            if (!Invoke(c, STR("/Script/EndGame.EndAIControllerBluePrintBase:GetCharacterFeetLocation"), get_feet, p)) return at;
+            if (!get_feet.Run(c, p)) return at;
             const float* v = reinterpret_cast<const float*>(p);
             at.x = v[0];
             at.y = v[1];
@@ -389,7 +421,7 @@ namespace OGSM
             v[1] = to.y;
             v[2] = to.z;
             p[12] = 1;
-            Invoke(c, STR("/Script/EndGame.EndAIControllerBluePrintBase:SetCharacterLocation"), set_feet, p);
+            set_feet.Run(c, p);
         }
         Bar ShowBar() { return ShowSummonBar(); }
         // The wait between a summon's own attacks: its table row's, its own copy, and setting that copy and its AI's.
@@ -415,16 +447,16 @@ namespace OGSM
         {
             Sight s;
             alignas(16) uint8_t p[64]{};
-            if (!Invoke(c, STR("/Script/Engine.Controller:K2_GetPawn"), get_pawn, p)) return s;
+            if (!get_pawn.Run(c, p)) return s;
             void* pawn = *reinterpret_cast<void**>(p);
             if (!pawn) return s;
             std::memset(p, 0, sizeof(p));
             *reinterpret_cast<float*>(p) = 0.2f;
-            if (!Invoke(pawn, STR("/Script/Engine.Actor:WasRecentlyRendered"), recently_rendered, p)) return s;
+            if (!recently_rendered.Run(pawn, p)) return s;
             s.drawn = p[4] != 0;
             s.hidden = (At<uint8_t>(pawn, 0x58) & 0x20) != 0;   // AActor's first flags byte; bHidden is its sixth bit
             std::memset(p, 0, sizeof(p));
-            if (!Invoke(pawn, STR("/Script/Engine.Actor:K2_GetActorLocation"), get_location, p)) return s;
+            if (!get_location.Run(pawn, p)) return s;
             const float* v = reinterpret_cast<const float*>(p);
             s.x = v[0];
             s.y = v[1];
@@ -443,48 +475,24 @@ namespace OGSM
         }
         uint64_t Now() { return GetTickCount64(); }
 
-        RC::Unreal::UFunction* set_appear = nullptr;
-        RC::Unreal::UFunction* get_feet = nullptr;
-        RC::Unreal::UFunction* set_feet = nullptr;
-        RC::Unreal::UFunction* get_pawn = nullptr;
-        RC::Unreal::UFunction* set_relative = nullptr;
-        RC::Unreal::UFunction* recently_rendered = nullptr;
-        RC::Unreal::UFunction* get_location = nullptr;
-        // The functions above, looked up when the game starts: a lookup walks the game's object table (25 to 50 ms), which
-        // would be a hitch at the first summon.
+        ScriptFunction set_appear{"/Script/EndGame.EndBattleAISummonBaseController:SetAppear"};
+        ScriptFunction get_feet{"/Script/EndGame.EndAIControllerBluePrintBase:GetCharacterFeetLocation"};
+        ScriptFunction set_feet{"/Script/EndGame.EndAIControllerBluePrintBase:SetCharacterLocation"};
+        ScriptFunction get_pawn{"/Script/Engine.Controller:K2_GetPawn"};
+        ScriptFunction set_relative{"/Script/Engine.SceneComponent:K2_SetRelativeLocation"};
+        ScriptFunction recently_rendered{"/Script/Engine.Actor:WasRecentlyRendered"};
+        ScriptFunction get_location{"/Script/Engine.Actor:K2_GetActorLocation"};
+        // Looked up when the game starts, not at the first summon.
         void FindFunctions()
         {
             const int64_t from = Cost::Now();
-            const std::pair<const wchar_t*, RC::Unreal::UFunction**> all[] = {
-                {STR("/Script/EndGame.EndBattleAISummonBaseController:SetAppear"), &set_appear},
-                {STR("/Script/EndGame.EndAIControllerBluePrintBase:GetCharacterFeetLocation"), &get_feet},
-                {STR("/Script/EndGame.EndAIControllerBluePrintBase:SetCharacterLocation"), &set_feet},
-                {STR("/Script/Engine.Controller:K2_GetPawn"), &get_pawn},
-                {STR("/Script/Engine.SceneComponent:K2_SetRelativeLocation"), &set_relative},
-                {STR("/Script/Engine.Actor:WasRecentlyRendered"), &recently_rendered},
-                {STR("/Script/Engine.Actor:K2_GetActorLocation"), &get_location}};
             int found = 0;
-            for (const auto& [path, cache] : all) found += Find(path, *cache) != nullptr;
+            ScriptFunction* const all[] = {&set_appear, &get_feet, &set_feet, &get_pawn, &set_relative, &recently_rendered, &get_location};
+            for (ScriptFunction* f : all) found += f->Find();
+            if (!parts.Find()) LogF("a character's parts were not found: a rider is not put back in the saddle");
             LARGE_INTEGER hz;
             QueryPerformanceFrequency(&hz);
-            LogF("game functions: %d of %d found in %.0f ms", found, int(std::size(all)), double(Cost::Now() - from) * 1000 / double(hz.QuadPart));
-        }
-        static RC::Unreal::UFunction* Find(const wchar_t* path, RC::Unreal::UFunction*& cache)
-        {
-            if (!cache) cache = RC::Unreal::UObjectGlobals::StaticFindObject<RC::Unreal::UFunction*>(nullptr, nullptr, path);
-            return cache;
-        }
-        bool Invoke(void* object, const wchar_t* path, RC::Unreal::UFunction*& cache, uint8_t* params)
-        {
-            if (!Find(path, cache)) { LogLine("a reflected function was not found; skipped"); return false; }
-            reinterpret_cast<RC::Unreal::UObject*>(object)->ProcessEvent(cache, params);
-            return true;
-        }
-        void Call(void* c, const wchar_t* path, bool flag, RC::Unreal::UFunction*& cache)
-        {
-            alignas(16) uint8_t params[16]{};
-            params[0] = flag ? 1 : 0;
-            Invoke(c, path, cache, params);
+            LogF("game functions: %d of %d found in %.1f ms", found, int(std::size(all)), double(Cost::Now() - from) * 1000 / double(hz.QuadPart));
         }
     };
 
@@ -492,8 +500,10 @@ namespace OGSM
     Director<Game> director(game);
     CRITICAL_SECTION lock;
 
+    bool summons_ready = false;   // both of these hooks are in place; until then they only pass the call on
     bool __fastcall TimeUpHook(void* c, float dt)
     {
+        if (!summons_ready) return orig_time_up(c, dt);
         Timed timed;
         EnterCriticalSection(&lock);
         const bool r = director.TimeUp(c, dt, [](void* o, float d) {
@@ -508,6 +518,7 @@ namespace OGSM
 
     void __fastcall TickHook(void* c, float dt)
     {
+        if (!summons_ready) return orig_tick(c, dt);
         Timed timed;
         EnterCriticalSection(&lock);
         director.Tick(c, dt, [](void* o, float d) {
@@ -689,7 +700,7 @@ namespace OGSM
     // The name as the game keeps it, or 0 while the game has no such name (its tables are not loaded yet).
     uint64_t GameName(const wchar_t* text)
     {
-        const RC::Unreal::FName name(text, RC::Unreal::FNAME_Find);
+        const rb::Name name = rb::FindName(text);
         static_assert(sizeof(name) == 8);
         uint64_t v = 0;
         std::memcpy(&v, &name, sizeof(v));
@@ -719,7 +730,6 @@ namespace OGSM
     bool words_stale = true;
     uint64_t words_asked = 0;
     Words words{};
-    RC::Unreal::UFunction* get_string = nullptr;
 
     // The MP field of every summon's command row. Again every second: the game may load the table anew.
     void KeepMp()
@@ -749,18 +759,18 @@ namespace OGSM
     // The game's "Yes" in the player's language (EndMenuAPI's GetString: a string in, a string out).
     const wchar_t* GameText(const wchar_t* key)
     {
-        using namespace RC::Unreal;
-        static UObject* api = nullptr;
-        if (!api) api = UObjectGlobals::StaticFindObject<UObject*>(nullptr, nullptr, STR("/Script/EndGame.Default__EndMenuAPI"));
-        if (!get_string)
-            get_string = UObjectGlobals::StaticFindObject<UFunction*>(nullptr, nullptr, STR("/Script/EndGame.EndMenuAPI:GetString"));
-        if (!api || !get_string) return nullptr;
-        struct String { const wchar_t* data; int32_t count, max; };
-        struct { String key, text; } p{};
-        p.key.data = key;
-        p.key.count = p.key.max = int32_t(std::wcslen(key)) + 1;
-        api->ProcessEvent(get_string, &p);
-        return p.text.count > 1 ? p.text.data : nullptr;   // a few bytes, never freed: asked once a minute at most
+        static std::wstring text;
+        rb::Call get(rb::Find(L"/Script/EndGame.Default__EndMenuAPI"), "GetString");
+        const rb::Object function = rb::Find(L"/Script/EndGame.EndMenuAPI:GetString");
+        const rb::Layout* layout = function ? rb::Describe(function) : nullptr;
+        const rb::Property *in = nullptr, *out = nullptr;
+        for (size_t i = 0; layout && i < layout->properties.size(); ++i) {
+            const rb::Property& p = layout->properties[i];
+            if (p.kind == rb::Kind::String) (p.IsReturn() ? out : in) = &p;
+        }
+        if (!in || !out) return nullptr;
+        text = get.Set(in->name, key).Run() ? get[out->name].GetText() : std::wstring();
+        return text.empty() ? nullptr : text.c_str();
     }
 
     // Dismiss Summon's row: a command row of the summons' that the game never shows, with our words. Checked before
@@ -1137,9 +1147,9 @@ namespace OGSM
         for (int i = 0; spec && i < SummonMpCount; ++i)
             if (spec_names[i] == spec) return i;
         if (!spec || spec == last) return spec ? last_index : -1;
-        RC::Unreal::FName name;
+        rb::Name name;
         std::memcpy(&name, &spec, sizeof(spec));
-        const auto text = name.ToString();
+        const std::wstring text = rb::Wide(rb::NameText(name));
         last = spec;
         last_index = -1;
         for (int i = 0; i < SummonMpCount; ++i)
@@ -1260,25 +1270,25 @@ namespace OGSM
                                          [&] { reinterpret_cast<void(__fastcall*)(TabRow*)>(slots.tabRowGrow)(&row); });
         if (want_trace) LogF("materia screen %d: %d tabs, %d summon materia%s", which, row.count, summons.count, given ? ", with a tab" : "");
     }
-    ObjectRef materia_screens[2];                        // the last of each that opened
+    rb::Handle materia_screens[2];                        // the last of each that opened
     VoidFn orig_tabs = nullptr, orig_quick_tabs = nullptr;
     void __fastcall TabsHook(void* menu)
     {
         orig_tabs(menu);
         AddSummonTab(menu, 0);
-        materia_screens[0].Set(menu);
+        materia_screens[0] = rb::Handle(static_cast<rb::Object>(menu));
     }
     void __fastcall QuickTabsHook(void* menu)
     {
         orig_quick_tabs(menu);
         AddSummonTab(menu, 1);
-        materia_screens[1].Set(menu);
+        materia_screens[1] = rb::Handle(static_cast<rb::Object>(menu));
     }
-    // Gives the tab the game does not use the summon materia's icon, or its own back.
+    // Gives the tab the game does not use the summon materia's icon.
     void SetTabIcon(uint8_t from, uint8_t to)
     {
         for (const uintptr_t at : slots.tabIcon)
-            if (at && Sites::U8(at) == from) Detour::WriteCode(at, &to, 1);
+            if (at && Sites::U8(at) == from) rb::WriteCode(at, &to, 1);
     }
 
     // The mod emptied a party member's summon slot (or a weapon or armour slot): the open screens draw it again. The game
@@ -1400,32 +1410,11 @@ namespace OGSM
     }
 
     // ---- Settings file and the background thread. ----
-    std::atomic<bool> stop{false};
-    std::filesystem::path ini_path;
     std::filesystem::file_time_type ini_time{};
-
-    // Where the settings are: End\Mods\OGSummoningMechanics (reLink shows a settings page for that folder and edits the
-    // file there), or this mod's own folder. The one found first is kept for the session.
-    void FindIni()
-    {
-        wchar_t exe[MAX_PATH]{};
-        GetModuleFileNameW(nullptr, exe, MAX_PATH);
-        const auto end = std::filesystem::path(exe).parent_path().parent_path().parent_path();   // End\Binaries\Win64\...
-        std::error_code ec;
-        for (const auto& p : {end / "Mods" / "OGSummoningMechanics" / "OGSummoningMechanics.ini",
-                              mod_dir / "OGSummoningMechanics.ini"}) {
-            if (!std::filesystem::exists(p, ec)) continue;
-            ini_path = p;
-            LogLine(std::string("settings file: ") + (p.parent_path() == mod_dir ? "in the mod's own folder"
-                                                                                : "in End\\Mods\\OGSummoningMechanics"));
-            return;
-        }
-    }
 
     void LoadSettings(bool first)
     {
-        if (ini_path.empty()) FindIni();
-        const auto& path = ini_path;
+        const auto path = std::filesystem::path(rb::ModFolder()) / "OGSummoningMechanics.ini";
         std::error_code ec;
         const auto when = std::filesystem::last_write_time(path, ec);
         if (ec) {
@@ -1448,257 +1437,163 @@ namespace OGSM
         want_dismiss = s.dismiss;
         want_break = s.breakLimit;
         want_trace = s.trace;
-        {
-            std::lock_guard guard(log_mutex);
-            log_enabled = s.log;
-        }
+        want_log = s.log;
         LogLine(std::string(first ? "settings: " : "settings changed: ") + Describe(s) + notes);
     }
 
-    void Background()
+    void WatchSettings()   // a thread of its own: reading a file is not for the game's
     {
-        int ticks = 0;
-        while (!stop) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
-            FlushLog();
-            if (++ticks % 8 == 0) LoadSettings(false);
-        }
-        FlushLog();
-    }
-
-    Detour::Page page;
-    Detour::Hook hook_remove_now, hook_time_up, hook_tick, hook_fill;
-    Detour::Hook hook_cost_back, hook_manager, hook_limit, hook_list, hook_perform, hook_draw, hook_grey, hook_text, hook_ability_draw,
-        hook_ability_grey;
-    Detour::Hook hook_own_summon, hook_can_pay, hook_start_summon, hook_press, hook_party_press, hook_tabs, hook_quick_tabs, hook_refresh, hook_equip;
-
-    void HookSummons(uintptr_t base)
-    {
-        const std::string why = Sites::Resolve(base, sites);
-        if (!why.empty()) {
-            LogLine("off: the game's summon code was not found as expected (" + why + "); summons keep the game's rules");
-            return;
-        }
-        LogLine("found: " + Sites::Describe(base, sites));
-        // TimeUp starts "mov rax,rsp; mov [rax+10h],rbx"; Tick starts "mov [rsp+8],rbx". Both copy as they are.
-        std::string err = Detour::Install(hook_time_up, page, sites.timeUp, "48 8B C4 48 89 58 10", 7,
-                                          reinterpret_cast<void*>(&TimeUpHook), reinterpret_cast<void**>(&orig_time_up));
-        if (err.empty())
-            err = Detour::Install(hook_tick, page, sites.tick, "48 89 5C 24 08", 5,
-                                  reinterpret_cast<void*>(&TickHook), reinterpret_cast<void**>(&orig_tick));
-        if (!err.empty()) {
-            Detour::Remove(hook_time_up);
-            LogLine("off: could not hook the summon code (" + err + "); summons keep the game's rules");
-        } else {
-            LogLine("on: summon hooks in place");
+        for (;;) {
+            std::this_thread::sleep_for(std::chrono::seconds(2));
+            LoadSettings(false);
         }
     }
 
-    void HookGauge(uintptr_t base)
+    // ---- Start. ----
+    // Puts `mine` in front of a game function whose first bytes are the ones we know, sharing it with other mods. "" or why not.
+    template <class F> void HookIf(std::string& why, const char* name, uintptr_t target, const char* entry, F* mine, F** original)
     {
-        const std::string why = Sites::ResolveGauge(base, gauge);
-        if (!why.empty()) {
-            LogLine("gauge off: the summon gauge was not found as expected (" + why + "); it fills at the game's pace");
-            return;
-        }
-        LogLine("found: " + Sites::DescribeGauge(base, gauge));
-        // GaugeFill starts "mov [rsp+8],rbx", which copies as it is.
-        const std::string err = Detour::Install(hook_fill, page, gauge.fill, "48 89 5C 24 08", 5,
-                                                reinterpret_cast<void*>(&FillHook), reinterpret_cast<void**>(&orig_fill));
-        LogLine(err.empty() ? std::string("on: gauge hook in place")
-                            : "gauge off: could not hook the summon gauge (" + err + "); it fills at the game's pace");
+        if (!why.empty()) return;
+        uint8_t bytes[16]{};
+        const std::vector<int> want = Scan::Parse(entry);
+        if (!target || want.size() > sizeof(bytes) || !rb::FileBytes(target, bytes, sizeof(bytes)) || !Scan::Matches(bytes, want))
+            why = std::string(name) + ": entry bytes differ";
+        else if (!rb::Hook(name, target, mine, original))
+            why = std::string(name) + " could not be hooked";
     }
 
-    void FindBar(uintptr_t base)
+    void HookSummons(const Sites::All& all)
     {
-        const std::string why = Sites::ResolveBar(base, bar);
-        if (!why.empty()) {
-            LogLine("summon bar off: its code was not found as expected (" + why + "); the bar stays hidden after the "
-                    "arrival ultimate");
-            return;
-        }
-        bar_found = true;
-        LogLine("found: " + Sites::DescribeBar(base, bar));
+        std::string why = all.why.summons;
+        // TimeUp starts "mov rax,rsp; mov [rax+10h],rbx"; Tick starts "mov [rsp+8],rbx".
+        HookIf(why, "TimeUp", sites.timeUp, "48 8B C4 48 89 58 10", &TimeUpHook, &orig_time_up);
+        HookIf(why, "Tick", sites.tick, "48 89 5C 24 08", &TickHook, &orig_tick);
+        summons_ready = why.empty();
+        LogLine(summons_ready ? std::string("on: summon hooks in place") : "off: " + why + "; summons keep the game's rules");
     }
 
-    void HookOptions(uintptr_t base)
+    void HookGauge(const Sites::All& all)
     {
-        // "in place" or why not; an option that cannot be hooked stays off, the rest of the mod is not affected.
-        const auto hook = [](Detour::Hook& h, uintptr_t target, const char* entry, size_t length, void* to, void** original,
-                             std::string& err) {
-            if (err.empty()) err = Detour::Install(h, page, target, entry, length, to, original);
-        };
-        std::string why = Sites::ResolveFight(base, gauge, bar, fight);
-        std::string tick;
+        std::string why = all.why.gauge;
+        HookIf(why, "GaugeFill", gauge.fill, "48 89 5C 24 08", &FillHook, &orig_fill);
+        LogLine(why.empty() ? std::string("on: gauge hook in place") : "gauge off: " + why + "; it fills at the game's pace");
+    }
+
+    // An option that cannot be hooked stays off; the rest of the mod is not affected.
+    void HookOptions(const Sites::All& all)
+    {
+        std::string why = all.why.fight;
         if (why.empty()) {
-            LogLine("found: " + Sites::Describe(base, fight));
-            hook(hook_manager, fight.tick, "40 53 B8 30 00 00 00", 7, reinterpret_cast<void*>(&ManagerTickHook),
-                 reinterpret_cast<void**>(&orig_manager_tick), tick);
-            why = tick;
-            const std::string body_why = sites.tick ? Sites::ResolveBody(base, sites_body) : "the summon hooks are off";
-            if (body_why.empty()) LogLine("found: " + Sites::DescribeBody(base, sites_body));
-            else { sites_body = {}; LogLine("summons walk after a cut-scene ultimate off: " + body_why); }
-            std::string own = sites.tick && sites.removeNow ? "" : "not found as expected";
-            hook(hook_remove_now, sites.removeNow, "48 89 5C 24 08", 5, reinterpret_cast<void*>(&RemoveNowHook),
-                 reinterpret_cast<void**>(&orig_remove_now), own);
+            HookIf(why, "ManagerTick", fight.tick, "40 53 B8 30 00 00 00", &ManagerTickHook, &orig_manager_tick);
+            if (!all.why.body.empty()) LogLine("summons walk after a cut-scene ultimate off: " + all.why.body);
+            std::string own = all.why.summons.empty() && sites.removeNow ? "" : "not found as expected";
+            HookIf(own, "RemoveNow", sites.removeNow, "48 89 5C 24 08", &RemoveNowHook, &orig_remove_now);
             LogLine(own.empty() ? std::string("on: summons that end their ultimate by leaving stay too")
                                 : "summons that end their ultimate by leaving (Posh Chocobo) do so: " + own);
         }
         const bool ticks = why.empty();
         LogLine(ticks ? std::string("on: NoStagger and SeveralSummons are available")
                       : "NoStagger, SeveralSummons and SummonFreely off: " + why);
-        if (ticks) {
-            why.clear();
-            ready_time = Sites::FindReadyTime(base, fight, why);
-            LogLine(ready_time ? "on: SummonFreely is available"
-                               : "on: SummonFreely is available, but the gauge can empty and fill again before you summon: " + why);
-        }
+        if (ticks)
+            LogLine(ready_time ? std::string("on: SummonFreely is available")
+                               : "on: SummonFreely is available, but the gauge can empty and fill again before you summon: " + all.why.readyTime);
+        LogLine(pace_found ? std::string("on: AttackPace is available") : "AttackPace off: " + all.why.pace);
 
-        why = sites.tick ? Sites::ResolvePace(base, sites, pace) : "the summon code was not found";
-        pace_found = why.empty();
-        if (pace_found) LogLine("found: " + Sites::Describe(base, pace));
-        LogLine(pace_found ? std::string("on: AttackPace is available") : "AttackPace off: " + why);
-
-        why = Sites::ResolveDamage(base, damage);
-        if (why.empty()) {
-            LogLine("found: " + Sites::Describe(base, damage));
-            hook(hook_limit, damage.limit, "48 89 5C 24 08", 5, reinterpret_cast<void*>(&LimitDamageHook),
-                 reinterpret_cast<void**>(&orig_limit), why);
-        }
+        why = all.why.damage;
+        HookIf(why, "LimitDamage", damage.limit, "48 89 5C 24 08", &LimitDamageHook, &orig_limit);
         LogLine(why.empty() ? std::string("on: BreakDamageLimit is available") : "BreakDamageLimit off: " + why);
 
-        why = Sites::ResolveCommands(base, command);
+        why = all.why.command;
         if (why.empty() && !ticks) why = "the summon manager's tick is not hooked";
-        if (why.empty()) {
-            LogLine("found: " + Sites::Describe(base, command));
+        if (!why.empty()) {
+            LogLine("MPCost, DismissCommand and swapping summons off: " + why);
+        } else {
             // The MP cost: a row is drawn (RowDraw) with its grey state (Grey) and its number (RowText).
-            hook(hook_draw, command.rowDraw, "48 89 5C 24 20", 5, reinterpret_cast<void*>(&RowDrawHook),
-                 reinterpret_cast<void**>(&orig_draw), why);
-            hook(hook_text, command.rowText, "48 8B C4 48 89 58 10", 7, reinterpret_cast<void*>(&RowTextHook),
-                 reinterpret_cast<void**>(&orig_text), why);
-            hook(hook_grey, command.grey, "40 53 B8 40 00 00 00", 7, reinterpret_cast<void*>(&GreyHook),
-                 reinterpret_cast<void**>(&orig_grey), why);
-            hook(hook_cost_back, command.costBack, "48 89 5C 24 10", 5, reinterpret_cast<void*>(&CostBackHook),
-                 reinterpret_cast<void**>(&orig_cost_back), why);
+            HookIf(why, "RowDraw", command.rowDraw, "48 89 5C 24 20", &RowDrawHook, &orig_draw);
+            HookIf(why, "RowText", command.rowText, "48 8B C4 48 89 58 10", &RowTextHook, &orig_text);
+            HookIf(why, "Grey", command.grey, "40 53 B8 40 00 00 00", &GreyHook, &orig_grey);
+            HookIf(why, "CostBack", command.costBack, "48 89 5C 24 10", &CostBackHook, &orig_cost_back);
             mp_ready = why.empty();
             LogLine(mp_ready ? std::string("on: MPCost is available") : "MPCost off: " + why);
             // Dismiss Summon: the list is filled (ListFill) and one of its commands is used (Perform).
-            why = hook_tick.installed ? "" : "the summon hooks are not in place";
-            hook(hook_perform, command.perform, "48 89 5C 24 08", 5, reinterpret_cast<void*>(&PerformHook),
-                 reinterpret_cast<void**>(&orig_perform), why);
-            hook(hook_list, command.listFill, "48 89 5C 24 18", 5, reinterpret_cast<void*>(&ListFillHook),
-                 reinterpret_cast<void**>(&orig_list), why);
+            why = summons_ready ? "" : "the summon hooks are not in place";
+            HookIf(why, "Perform", command.perform, "48 89 5C 24 08", &PerformHook, &orig_perform);
+            HookIf(why, "ListFill", command.listFill, "48 89 5C 24 18", &ListFillHook, &orig_list);
             dismiss_ready = why.empty();
             LogLine(dismiss_ready ? std::string("on: DismissCommand is available") : "DismissCommand off: " + why);
             // Swapping: in the same list, where a summon's command is greyed (AbilityGrey) and drawn (AbilityDraw) with its
             // MP cost.
-            if (why.empty()) why = Sites::ResolveSwap(base, fight, command, swap);
-            if (why.empty()) LogLine("found: " + Sites::Describe(base, swap));
-            hook(hook_ability_grey, swap.abilityGrey, "40 53 B8 50 00 00 00", 7, reinterpret_cast<void*>(&AbilityGreyHook),
-                 reinterpret_cast<void**>(&orig_ability_grey), why);
-            hook(hook_ability_draw, swap.abilityDraw, "48 89 5C 24 20", 5, reinterpret_cast<void*>(&AbilityDrawHook),
-                 reinterpret_cast<void**>(&orig_ability_draw), why);
+            if (why.empty()) why = all.why.swap;
+            HookIf(why, "AbilityGrey", swap.abilityGrey, "40 53 B8 50 00 00 00", &AbilityGreyHook, &orig_ability_grey);
+            HookIf(why, "AbilityDraw", swap.abilityDraw, "48 89 5C 24 20", &AbilityDrawHook, &orig_ability_draw);
             swap_ready = why.empty();
             LogLine(swap_ready ? std::string("on: with SummonFreely, a summon that is out can be swapped") : "swapping summons off: " + why);
-        } else {
-            LogLine("MPCost, DismissCommand and swapping summons off: " + why);
         }
 
-        // Summon materia in normal slots: found now, hooked at the manager's first tick (HookSlots).
-        why = swap_ready ? Sites::ResolveSlots(base, swap, slots) : "swapping summons is off";
+        // Summon materia in normal slots: hooked at the manager's first tick (HookSlots).
+        why = swap_ready ? all.why.slots : "swapping summons is off";
         slots_found = why.empty();
-        LogLine(slots_found ? "found: " + Sites::Describe(base, slots) : "SummonsInAnySlot off: " + why);
+        if (!slots_found) LogLine("SummonsInAnySlot off: " + why);
     }
 
     // At the summon manager's first tick, on the game's own thread. Another mod that calls the same functions may compare
-    // their first bytes with the game's when it starts (our Materia Loadouts does), whichever of us starts first.
+    // their first bytes with the game's when it starts (Materia Loadouts does up to 1.1.0), whichever of us starts first.
     void HookSlots()
     {
         slots_found = false;
         std::string why;
-        const auto hook = [&why](Detour::Hook& h, uintptr_t target, const char* entry, size_t length, void* to, void** original) {
-            if (why.empty()) why = Detour::Install(h, page, target, entry, length, to, original);
-        };
-        hook(hook_refresh, slots.refresh, "48 89 5C 24 08", 5, reinterpret_cast<void*>(&SocketsRefreshHook),
-             reinterpret_cast<void**>(&orig_refresh));
-        hook(hook_equip, slots.equip, "48 89 5C 24 20", 5, reinterpret_cast<void*>(&SummonEquipHook),
-             reinterpret_cast<void**>(&orig_equip));
-        hook(hook_own_summon, swap.ownSummon, "40 53 B8 30 00 00 00", 7, reinterpret_cast<void*>(&OwnSummonHook),
-             reinterpret_cast<void**>(&orig_own_summon));
-        hook(hook_can_pay, swap.canPay, "48 89 5C 24 08", 5, reinterpret_cast<void*>(&CanPayHook),
-             reinterpret_cast<void**>(&orig_can_pay));
-        hook(hook_start_summon, slots.start, "48 89 5C 24 08", 5, reinterpret_cast<void*>(&StartSummonHook),
-             reinterpret_cast<void**>(&orig_start_summon));
-        hook(hook_press, slots.press[0], "48 89 5C 24 20", 5, reinterpret_cast<void*>(&MenuPressHook),
-             reinterpret_cast<void**>(&orig_press));
-        hook(hook_party_press, slots.press[1], "40 55 53 56 57", 5, reinterpret_cast<void*>(&PartyMenuPressHook),
-             reinterpret_cast<void**>(&orig_party_press));
-        hook(hook_tabs, slots.tabs[0], "40 55 53 56 57", 5, reinterpret_cast<void*>(&TabsHook), reinterpret_cast<void**>(&orig_tabs));
-        hook(hook_quick_tabs, slots.tabs[1], "40 55 53 56 57", 5, reinterpret_cast<void*>(&QuickTabsHook),
-             reinterpret_cast<void**>(&orig_quick_tabs));
+        HookIf(why, "SocketsRefresh", slots.refresh, "48 89 5C 24 08", &SocketsRefreshHook, &orig_refresh);
+        HookIf(why, "SummonEquip", slots.equip, "48 89 5C 24 20", &SummonEquipHook, &orig_equip);
+        HookIf(why, "OwnSummon", swap.ownSummon, "40 53 B8 30 00 00 00", &OwnSummonHook, &orig_own_summon);
+        HookIf(why, "CanPay", swap.canPay, "48 89 5C 24 08", &CanPayHook, &orig_can_pay);
+        HookIf(why, "StartSummon", slots.start, "48 89 5C 24 08", &StartSummonHook, &orig_start_summon);
+        HookIf(why, "MenuPress", slots.press[0], "48 89 5C 24 20", &MenuPressHook, &orig_press);
+        HookIf(why, "PartyMenuPress", slots.press[1], "40 55 53 56 57", &PartyMenuPressHook, &orig_party_press);
+        HookIf(why, "Tabs", slots.tabs[0], "40 55 53 56 57", &TabsHook, &orig_tabs);
+        HookIf(why, "QuickTabs", slots.tabs[1], "40 55 53 56 57", &QuickTabsHook, &orig_quick_tabs);
         slots_ready = why.empty();
         if (slots_ready) SetTabIcon(UnusedIcon, SummonIcon);
         LogLine(slots_ready ? std::string("on: SummonsInAnySlot is available") : "SummonsInAnySlot off: " + why);
     }
 
-    class Mod : public RC::CppUserModBase
+    Sites::All found;
+    bool Search()   // the mod's start thread, while the game starts
     {
-    public:
-        Mod()
-        {
-            ModName = STR("OGSummoningMechanics");
-            ModVersion = STR("1.1.3");
-            ModAuthors = STR("CaitGPT");
-            ModDescription = STR("Summons work more as in the 1997 game: ultimate on arrival, MP cost, and more");
-            InitializeCriticalSection(&lock);
-            wchar_t path[MAX_PATH]{};
-            HMODULE self{};
-            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                               reinterpret_cast<LPCWSTR>(&LogLine), &self);
-            GetModuleFileNameW(self, path, MAX_PATH);
-            mod_dir = std::filesystem::path(path).parent_path().parent_path();   // ...\OGSummoningMechanics\dlls\main.dll
-            std::error_code ec;
-            std::filesystem::rename(mod_dir / "OGSummoningMechanics.log", mod_dir / "OGSummoningMechanics.prev.log", ec);
+        InitializeCriticalSection(&lock);
+        LoadSettings(true);
+        wchar_t path[2048]{};
+        GetModuleFileNameW(nullptr, path, DWORD(std::size(path)) - 1);
+        if (!Sites::FindAll(path, uintptr_t(GetModuleHandleW(nullptr)), found)) {
+            LogLine("off: " + found.why.map);
+            return false;
         }
-        ~Mod() override
-        {
-            stop = true;
-            if (worker.joinable()) worker.join();
-            if (slots_ready) SetTabIcon(SummonIcon, UnusedIcon);
-            slots_ready = false;
-            for (Detour::Hook* h : {&hook_quick_tabs, &hook_tabs, &hook_party_press, &hook_press, &hook_start_summon, &hook_can_pay,
-                                    &hook_own_summon, &hook_equip,
-                                    &hook_cost_back, &hook_refresh, &hook_ability_draw, &hook_ability_grey, &hook_text, &hook_grey, &hook_draw, &hook_perform,
-                                    &hook_list, &hook_limit, &hook_manager})
-                Detour::Remove(*h);
-            Detour::Remove(hook_fill);
-            Detour::Remove(hook_remove_now);
-            Detour::Remove(hook_tick);
-            Detour::Remove(hook_time_up);
-        }
-
-        void on_unreal_init() override
-        {
-            LogLine(std::string("start: OG Summoning Mechanics ") + Version);
-            LoadSettings(true);
-            const uintptr_t base = uintptr_t(GetModuleHandleW(nullptr));
-            HookSummons(base);
-            FindBar(base);
-            HookGauge(base);
-            HookOptions(base);
-            game.FindFunctions();
-            Start();
-        }
-
-    private:
-        std::thread worker;
-        void Start() { if (!worker.joinable()) worker = std::thread(Background); }
-    };
+        for (const std::string& line : found.log) LogLine(line);
+        return true;
+    }
+    bool Ready()   // the game's thread, in its first frame
+    {
+        sites = found.summons;
+        sites_body = found.body;
+        gauge = found.gauge;
+        bar = found.bar;
+        fight = found.fight;
+        ready_time = found.readyTime;
+        pace = found.pace;
+        damage = found.damage;
+        command = found.command;
+        swap = found.swap;
+        slots = found.slots;
+        bar_found = found.why.bar.empty();
+        pace_found = found.why.pace.empty();
+        if (!bar_found) LogLine("summon bar off: " + found.why.bar + "; the bar stays hidden after the arrival ultimate");
+        game.FindFunctions();
+        HookSummons(found);
+        HookGauge(found);
+        HookOptions(found);
+        std::thread(WatchSettings).detach();
+        return true;
+    }
 }
 
-#define MOD_EXPORT __declspec(dllexport)
-extern "C"
-{
-    MOD_EXPORT RC::CppUserModBase* start_mod() { return new OGSM::Mod(); }
-    MOD_EXPORT void uninstall_mod(RC::CppUserModBase* mod) { delete mod; }
-}
+RB_START({.id = "OGSummoningMechanics", .name = "OG Summoning Mechanics", .version = OGSM::Version, .old_folders = {"OGSummoningMechanics"},
+          .search = OGSM::Search, .ready = OGSM::Ready})

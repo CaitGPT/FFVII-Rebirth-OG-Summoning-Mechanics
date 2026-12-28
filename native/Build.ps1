@@ -1,35 +1,23 @@
-param(
-    [string]$BuildDirectory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'build\native'),
-    [string]$Source = $PSScriptRoot
-)
-# Builds OG Summoning Mechanics (the UE4SS C++ mod OGSummoningMechanics) against pinned UE4SS v3.0.1 (c0a8d4c) sources and an import library for the UE4SS.dll you run.
-# The machine's paths come from tools\build-config.local.json (not in git):
-#   cmake              CMake that can drive Visual Studio 2022's C++ build tools
-#   python             a Python that can run the interface script below
-#   ue4ssWork          a folder with official-ue4ss-v3.0.1\ (RE-UE4SS template, UEPseudo, header deps) and BenchSlot2OfficialNoOp\UE4SS.lib
-#   telemetryExporter  a folder with Prepare-InstalledUe4ssInterface.py, which extracts the installed build's mod interface
-# The output is build\native\Release\main.dll, which the release puts in ue4ss\Mods\OGSummoningMechanics\dlls\.
+param([string]$ModBase = '', [string]$BuildDirectory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'build\mod'))
+# Builds OG Summoning Mechanics: build\mod\OGSummoningMechanics.mod.dll, which goes in End\Mods\OGSummoningMechanics\.
+# Needs Visual Studio 2022's C++ build tools and the Rebirth mod base (native\modbase, or its folder beside this repo's, or -ModBase).
+# tools\build-config.local.json (not in git) may name the tools: { "vcvars": "...\\vcvars64.bat" }
 $ErrorActionPreference = 'Stop'
-$configPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'tools\build-config.local.json'
-if (-not (Test-Path -LiteralPath $configPath)) { throw "Missing $configPath; see the comments at the top of this script." }
-$config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
-$work = $config.ue4ssWork
-$sourceRoot = "$work\official-ue4ss-v3.0.1\UE4SSCPPTemplate\RE-UE4SS"
+$root = Split-Path $PSScriptRoot -Parent
+if (-not $ModBase) { $ModBase = @("$PSScriptRoot\modbase", "$root\..\FFVII-Rebirth-Mod-Base") | Where-Object { Test-Path "$_\CMakeLists.txt" } | Select-Object -First 1 }
+if (-not $ModBase) { throw 'The Rebirth mod base was not found; give its folder with -ModBase.' }
+$ModBase = (Resolve-Path $ModBase).Path -replace '\\', '/'
+$configPath = "$root\tools\build-config.local.json"
+$vcvars = if (Test-Path $configPath) { (Get-Content $configPath -Raw | ConvertFrom-Json).vcvars }
+if (-not $vcvars) { $vcvars = Join-Path (& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath) 'VC\Auxiliary\Build\vcvars64.bat' }
 New-Item -ItemType Directory -Force $BuildDirectory | Out-Null
-$interfaceRoot = Join-Path $BuildDirectory 'installed-interface'
-& $config.python (Join-Path $config.telemetryExporter 'Prepare-InstalledUe4ssInterface.py') $sourceRoot $interfaceRoot
-if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the pinned installed-build interface.' }
-& $config.cmake -S $Source -B $BuildDirectory -G 'Visual Studio 17 2022' -A x64 `
-    "-DINSTALLED_INTERFACE=$interfaceRoot" `
-    "-DUE4SS_SOURCE=$sourceRoot" `
-    "-DUEPSEUDO_SOURCE=$work\official-ue4ss-v3.0.1\UEPseudo-authenticated" `
-    "-DIMGUI_SOURCE=$work\official-ue4ss-v3.0.1\header-deps\imgui" `
-    "-DIMGUI_TEXT_EDIT_SOURCE=$work\official-ue4ss-v3.0.1\header-deps\ImGuiColorTextEdit" `
-    "-DZYDIS_SOURCE=$sourceRoot/../../header-deps/zydis-v4.1.0" `
-    "-DUE4SS_IMPORT_LIB=$work\BenchSlot2OfficialNoOp\UE4SS.lib"
-if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
-& $config.cmake --build $BuildDirectory --config Release -- /m /nodeReuse:false
-if ($LASTEXITCODE -ne 0) { throw "CMake build failed with exit code $LASTEXITCODE" }
-$dll = Join-Path $BuildDirectory 'Release\main.dll'
-if (-not (Test-Path -LiteralPath $dll)) { throw "Build did not produce $dll" }
-Get-FileHash -Algorithm SHA256 -LiteralPath $dll
+$bat = Join-Path $BuildDirectory 'build.bat'
+Set-Content -LiteralPath $bat -Encoding ascii -Value @"
+@echo off
+call "$vcvars" >nul 2>nul
+cmake -S "$PSScriptRoot" -B "$BuildDirectory" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DMOD_BASE=$ModBase" || exit /b 1
+cmake --build "$BuildDirectory" || exit /b 1
+"@
+& cmd.exe /c $bat
+if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+Get-FileHash -Algorithm SHA256 -LiteralPath "$BuildDirectory\OGSummoningMechanics.mod.dll"

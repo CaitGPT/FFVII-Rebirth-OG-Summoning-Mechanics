@@ -44,6 +44,54 @@ frame was 8.6 ms, once, as an ultimate ended.
 **Materia Loadouts 1.0.3** runs beside the mod. It saves a loadout with a summon materia in a weapon or armour slot, but
 won't apply it: "Ifrit Materia can't go in that slot. Nothing was changed."
 
+## Chocobo & Moogle, and the Abilities list (1.1.3, Steam, 2026-12-24)
+
+- Chocobo & Moogle: ultimate on arrival, about a second after it (3 of 3 against an enemy that was standing), then a minute of fighting; the Moogle sits on the chocobo after the ultimate; Chocobo Kick, ordered twice, was carried out; it left on time.
+- One call had no ultimate: the target, a passive training enemy, lay knocked down the whole time. The game starts no ultimate on such a target (reason 14), and the mod waits. A normal enemy gets up.
+- Summon materia in weapon and armor slots add nothing to the Abilities list: all 21 rows read.
+
+## 1.2.0, without UE4SS (2026-12-25 to 28)
+
+The fights in the first table ran with UE4SS 3.0.1 installed beside the mod.
+
+| What | Steam | Epic, with our other mods |
+| --- | --- | --- |
+| Start with 1.1.3 still installed: it is switched off, the notice asks for a second start | Pass | not tried |
+| Start without UE4SS, to the title: every function found, the mod ready | Pass | not tried |
+| Ultimate on arrival, then the summon stays, seen on the screen, with its rider seated | Odin, Chocobo & Moogle | Odin, Chocobo & Moogle |
+| Swap | Pass (1.2 seconds) | Pass (1.0 second) |
+| MP cost taken once; Dismiss Summon | Pass | MP only |
+| Summon materia into and out of a weapon slot, through the summon tab | Pass | not tried |
+| Summon Freely switched on while the game runs | Pass | not tried |
+| Settings page with reLink 2.0.3: 11 settings; a change reaches the mod within 2 seconds | Pass | not tried |
+
+Cost on Epic: up to 0.63 ms a second, longest frame 3.53 ms. On Steam the longest frame was 1.18 ms.
+
+One fault found and fixed: the summon could not be seen after its ultimate (see the thread note in
+[HOW-IT-WORKS.md](HOW-IT-WORKS.md)).
+
+The finished zip, unpacked into the Steam game folder, with UE4SS switched off (2026-12-26, Combat Simulator, Titan):
+
+| What | Result |
+| --- | --- |
+| Start and a save load: every function found, the mod ready | Pass |
+| Chocobo & Moogle and Odin: ultimate on arrival, then they stay and attack, seen on the screen, rider seated | Pass |
+| Swap from Chocobo & Moogle to Odin | Pass (1.2 seconds) |
+| MP cost taken once: 10 and 26 | Pass |
+| The bar runs out: Odin leaves without a second ultimate, and can be called again | Pass |
+| Dismiss Summon | Pass |
+
+Cost: up to 0.54 ms a second, longest frame 2.56 ms.
+
+In tests of our other mods, a game load sometimes never finished (the screen stays black). The cause is a timing fault in the game's own mesh
+loading. The mod now repairs it, and it did not come back.
+
+On 27 December, with that repair and without UE4SS, beside our other mods, on Steam and Epic: the gauge fills, Odin arrives, does his ultimate first and
+stays. The released file differs from that build in how reLink starts it and in its log. We started it on both stores, and on Steam also with reLink
+2.2.0 and beside UE4SS 4.0.0, and did not call a summon again.
+
+Not tested with 1.2.0: a summon beside UE4SS 4.0.0, reLink's start on Epic, Linux or Steam Deck, and the summons not named here.
+
 ## Not tested
 
 - 1997 MP costs on Epic.

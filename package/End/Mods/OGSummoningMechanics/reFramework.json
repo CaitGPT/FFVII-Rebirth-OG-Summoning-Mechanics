@@ -3,10 +3,11 @@
   "id": "caitgpt.ogSummoningMechanics",
   "name": "OG Summoning Mechanics",
   "description": "Summons work more as they did in the 1997 game. Changes take effect within two seconds.",
-  "version": "1.1.3",
+  "version": "1.2.0",
   "author": "CaitGPT",
   "icon": "summons",
   "config": { "file": "OGSummoningMechanics.ini", "section": "Summons" },
+  "management": { "type": "native", "phase": "preMount", "adapter": "dualMode", "binary": "OGSummoningMechanics-reLink.dll" },
   "settings": [
     { "id": "ultimateOnArrival", "key": "Enabled", "label": "Ultimate on Arrival", "help": "A summon does its ultimate as soon as it arrives, not at the end of its time.", "default": true, "apply": "live" },
     { "id": "afterUltimate", "key": "AfterUltimate", "label": "After the Ultimate", "help": "Stay: the summon fights for its full time, then leaves. Leave: it leaves after its ultimate.", "choices": ["Stay", "Leave"], "default": "Stay", "apply": "live", "visibleWhen": { "ultimateOnArrival": true } },
